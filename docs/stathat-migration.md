@@ -117,10 +117,11 @@ because StatHat's API is offline — the export you already downloaded is the so
   week?") and get an answer computed and verified against your own data.
 - **MCP-native** — this repo! Your AI agents (Claude, Cursor, any MCP runner) can track
   and query metrics themselves.
-- **Flat pricing** — $19 / $49 / $149 per month by tracked stats, every currency shown
-  up front. A card-gated free tier exists to see your data live before paying anything.
-- **No lock-in** — CSV + JSON export any time; anomaly detection and correlations are live; alerts / weekly digest
-  are on the roadmap and marked coming-soon until they actually ship.
+- **Start free, then flat pricing** — start free with 10 tracked stats, no card. Then
+  $19 / $49 / $99 per month (Indie / Pro / Scale), billed monthly in USD, + tax where
+  applicable.
+- **No lock-in** — CSV + JSON export any time; alerts, anomaly detection and correlations
+  are live; digests are on the roadmap and marked coming-soon until they actually ship.
 
 ## The migrator deal
 

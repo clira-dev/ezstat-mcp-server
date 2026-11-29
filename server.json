@@ -39,7 +39,7 @@
         },
         {
           "name": "EZSTAT_BASE_URL",
-          "description": "EzStat base URL (default https://ezstat.dev)",
+          "description": "EzStat API base URL (default https://api.ezstat.dev)",
           "isRequired": false,
           "format": "string",
           "isSecret": false

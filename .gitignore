@@ -32,3 +32,6 @@ coverage/
 
 # MCP registry staging (do not commit local builds)
 .mcp-stage/
+
+# Local agent tooling state
+.omo/

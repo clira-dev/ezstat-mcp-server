@@ -61,7 +61,10 @@
       "track_metric",
       "ask_ezstat",
       "read_stat",
-      "list_stats"
+      "list_stats",
+      "create_alert",
+      "list_alerts",
+      "delete_alert"
     ]
   },
   "repository": {

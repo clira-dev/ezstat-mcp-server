@@ -10,4 +10,4 @@ That's the whole integration. The agent now writes its own ops metrics and answe
 questions about them — no SDK, no dashboard clicking, no copy-paste.
 
 Works with Claude Desktop, Claude Code, Cursor, and any MCP-compatible runner.
-Get a key at https://ezstat.dev (free tier available — card-gated, no charge).
+Get a key at https://ezstat.dev (start free — 10 tracked stats, no card).

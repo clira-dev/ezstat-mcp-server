@@ -38,8 +38,8 @@ key — no npm install, no local process:
   clean in-band MCP tool error telling the agent what to send — never a hang or a crash.
 - **Stateless**: no sessions are issued or required; each POST is self-contained.
 
-This hosted endpoint also satisfies the requirements for hosted/remote listings on MCP
-registries (e.g. Smithery's hosted-server path) — see `server.json`'s `remotes` entry.
+This hosted endpoint is also declared as a remote in `server.json`'s `remotes` entry, so
+MCP registries can list it as a hosted server.
 
 The stdio transport below remains fully supported and is still the right choice when you
 want the server running locally under your own runner.
@@ -62,6 +62,12 @@ Tool descriptions are tuned for agent reasoning — see `src/server.ts`.
 
 ### One-line install (npm/pnpm)
 
+> **Version note:** this repo and the hosted endpoint (`https://mcp.ezstat.dev`) are on
+> **0.8.0**. The npm package `ezstat-mcp-server` is currently **0.7.0** — the same seven
+> tools over stdio; 0.8.0 adds the hosted streamable-HTTP transport. 0.8.0 will be published
+> to npm after release review. Until then, use the hosted endpoint or build from source
+> (see *Build & run locally*) for 0.8.0.
+
 ```bash
 # pnpm
 pnpm add -g ezstat-mcp-server
@@ -72,8 +78,8 @@ npm install -g ezstat-mcp-server
 
 ### Configure the MCP client
 
-**Claude Desktop** (`~/.config/Claude/claude_desktop_config.json` on macOS/Linux,
-`%APPDATA%\Claude\claude_desktop_config.json` on Windows):
+**Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json` on
+macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 
 ```json
 {
@@ -105,14 +111,6 @@ npm install -g ezstat-mcp-server
 
 Get your API key from <https://ezstat.dev> (it's the "ezkey").
 
-### Smithery
-
-```bash
-npx -y @smithery/cli install ezstat-mcp-server --client claude
-```
-
-Or visit <https://smithery.ai/server/ezstat-mcp-server> and click **Install**.
-
 ## About EzStat
 
 [EzStat](https://ezstat.dev) is a dead-simple hosted metrics service: **one HTTP POST in,
@@ -121,10 +119,12 @@ and value/gauge stats auto-create on first POST; charts, share/embed, and CSV/JS
 are built in, and **Ask-Your-Data** (live) answers plain-English questions from your own
 metrics, with every number verified against the retrieved data before it reaches you.
 
-Flat monthly pricing by tracked stats — **$19 / $49 / $149** — plus a card-gated free tier
-(no charge; see your data live before paying). Your data is yours: export any time, cancel
-any time. Anomaly detection and metric correlations are live. Features that are not shipped yet (alerts, weekly digest) are
-marked *coming soon* on the site rather than sold — what you see live is what works.
+**Start free — 10 tracked stats, no card.** Then flat monthly plans: **$19 / $49 / $99**
+(Indie / Pro / Scale), billed monthly in USD, + tax where applicable — see
+[ezstat.dev/pricing](https://ezstat.dev/pricing). Your data is yours: export any time,
+cancel any time. Alerts, anomaly detection and metric correlations are live. Features that
+are not shipped yet (digests) are marked *coming soon* on the site rather than sold — what
+you see live is what works.
 
 ### Coming from StatHat?
 
@@ -223,7 +223,7 @@ otherwise (and never logs the key).
 
 ## Registry metadata
 
-For Smithery / mcp.so / Glama listings:
+For MCP registry listings:
 
 - **Name**: `ezstat-mcp-server`
 - **Display name**: EzStat
@@ -236,17 +236,6 @@ For Smithery / mcp.so / Glama listings:
 - **Repository**: this package's source
 
 The `mcp` block in `package.json` carries the same metadata so registry crawlers pick it up.
-
-## Listing steps (what to submit, where)
-
-1. **Smithery**: push the repo to GitHub, then run
-   `npx -y @smithery/cli publish` (or submit via the web UI). The shipped
-   `smithery.yaml` provides the install schema.
-2. **mcp.so**: submit at <https://mcp.so/submit> with the metadata above + the GitHub URL.
-3. **Glama**: submit at <https://glama.ai/mcp/submit>.
-
-The package is **not** published to npm automatically — publish manually after a release
-review.
 
 ## License
 
