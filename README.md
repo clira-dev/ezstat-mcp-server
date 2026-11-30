@@ -25,14 +25,14 @@ key — no npm install, no local process:
       "type": "http",
       "url": "https://mcp.ezstat.dev",
       "headers": {
-        "Authorization": "Bearer ezkey_your_api_key_here"
+        "Authorization": "Bearer ss_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       }
     }
   }
 }
 ```
 
-- **Multi-tenant**: every request carries *your* key as `Authorization: Bearer <ezkey>`;
+- **Multi-tenant**: every request carries *your* key as `Authorization: Bearer <key>`;
   the server holds no key of its own and each connection only ever sees its own account.
 - **Discovery is free**: `initialize` and `tools/list` work without a key, so clients and
   registry inspectors can introspect the tool surface before you configure anything.
@@ -58,19 +58,30 @@ want the server running locally under your own runner.
 | `list_alerts`  | List the account's alerts (id, stat, condition, channel, enabled, last fire).                      |
 | `delete_alert` | Delete an alert by id.                                                                             |
 
-## Install (Claude Desktop / Claude Code / Cursor)
+## Install (Claude Desktop / Claude Code / Cursor / Cline)
 
-### One-line install (npm/pnpm)
+Agent installers can follow [llms-install.md](https://github.com/clira-dev/ezstat-mcp-server/blob/main/llms-install.md).
+
+### One-line install (stdio)
+
+Primary — run the server with no global install:
 
 ```bash
-# pnpm
-pnpm add -g ezstat-mcp-server
+npx -y ezstat-mcp-server
+```
 
-# npm
+Alternative — install globally, then run `ezstat-mcp-server`:
+
+```bash
 npm install -g ezstat-mcp-server
+# or: pnpm add -g ezstat-mcp-server
 ```
 
 ### Configure the MCP client
+
+Get your API key in **Settings** at [ezstat.dev](https://ezstat.dev). Onboarding also shows
+the key once — keep it somewhere safe. Keys are 40 characters and start with `ss_`
+(for example `ss_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`). Never hardcode a real key or print it in logs.
 
 **Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json` on
 macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
@@ -79,14 +90,17 @@ macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 {
   "mcpServers": {
     "ezstat": {
-      "command": "ezstat-mcp-server",
+      "command": "npx",
+      "args": ["-y", "ezstat-mcp-server"],
       "env": {
-        "EZSTAT_API_KEY": "ezkey_your_api_key_here"
+        "EZSTAT_API_KEY": "ss_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       }
     }
   }
 }
 ```
+
+If you installed globally, use `"command": "ezstat-mcp-server"` and omit `args`.
 
 **Cursor** (`~/.cursor/mcp.json`):
 
@@ -94,16 +108,50 @@ macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 {
   "mcpServers": {
     "ezstat": {
-      "command": "ezstat-mcp-server",
+      "command": "npx",
+      "args": ["-y", "ezstat-mcp-server"],
       "env": {
-        "EZSTAT_API_KEY": "ezkey_your_api_key_here"
+        "EZSTAT_API_KEY": "ss_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       }
     }
   }
 }
 ```
 
-Get your API key from <https://ezstat.dev> (it's the "ezkey").
+**Cline** (`~/.cline/data/settings/cline_mcp_settings.json`):
+
+stdio (primary):
+
+```json
+{
+  "mcpServers": {
+    "ezstat": {
+      "command": "npx",
+      "args": ["-y", "ezstat-mcp-server"],
+      "env": {
+        "EZSTAT_API_KEY": "ss_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    }
+  }
+}
+```
+
+Hosted — Cline needs `"type": "streamableHttp"` (Claude, Cursor, and a project `.mcp.json`
+keep `"type": "http"`, which those clients use to select streamable HTTP):
+
+```json
+{
+  "mcpServers": {
+    "ezstat": {
+      "type": "streamableHttp",
+      "url": "https://mcp.ezstat.dev",
+      "headers": {
+        "Authorization": "Bearer ss_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    }
+  }
+}
+```
 
 ## About EzStat
 
@@ -146,7 +194,7 @@ at [ezstat.dev/docs#verify](https://ezstat.dev/docs#verify).
 
 Most StatHat client libraries take a base-URL override in one line. Saved a StatHat
 CSV/JSON export? The importer recreates your stats and backfills history (8 MB / 500k
-points per file). Full guide: [docs/stathat-migration.md](docs/stathat-migration.md) ·
+points per file). Full guide: [docs/stathat-migration.md](https://github.com/clira-dev/ezstat-mcp-server/blob/main/docs/stathat-migration.md) ·
 [ezstat.dev/migrate/stathat](https://ezstat.dev/migrate/stathat) — including the migrator
 deal: free tier to see it live first, a 12-month price-lock, and white-glove import for
 the first 25 migrations.
@@ -155,21 +203,29 @@ the first 25 migrations.
 
 Your coding agent deploys, tests, and ships — it should also be the one tracking and
 reading the numbers. That's this server: metrics your agents write and read themselves.
-The reasoning: [docs/agent-native-metrics.md](docs/agent-native-metrics.md) · comparison
+The reasoning: [docs/agent-native-metrics.md](https://github.com/clira-dev/ezstat-mcp-server/blob/main/docs/agent-native-metrics.md) · comparison
 with StatHat/StatFlow/Datadog: [ezstat.dev/vs](https://ezstat.dev/vs).
 
 ## Environment variables
 
 | Variable               | Required | Default                       | Notes                                                          |
 | ---------------------- | -------- | ----------------------------- | -------------------------------------------------------------- |
-| `EZSTAT_API_KEY`       | **yes**  | —                             | Your EzStat API key (the "ezkey"). Never hardcode. Never log. |
+| `EZSTAT_API_KEY`       | **yes**  | —                             | Your EzStat API key (from Settings). Never hardcode. Never log. |
 | `EZSTAT_BASE_URL`      | no       | `https://api.ezstat.dev`      | Override for staging / self-hosted.                            |
 | `EZSTAT_TIMEOUT_MS`    | no       | `10000`                       | Per-request timeout in milliseconds.                           |
 | `EZSTAT_INGEST_PATH`   | no       | `/api/ez`                     | Override if you proxy the EZ endpoint.                         |
 | `EZSTAT_QUERY_PATH`    | no       | `/api/v1/query`               | Ask-Your-Data path.                                            |
 | `EZSTAT_STATS_LIST_PATH` | no     | `/api/v1/stats`               | Stats list path.                                               |
 
-A starter `.env.example` is shipped.
+A starter `.env.example` is shipped. Variable names only:
+
+```
+EZSTAT_API_KEY
+EZSTAT_BASE_URL
+EZSTAT_TIMEOUT_MS
+EZSTAT_QUERY_PATH
+```
+
 
 ## How it talks to EzStat
 
@@ -190,9 +246,15 @@ The tools map to real EzStat API routes (all auth by EzStat API key):
 - `ask_ezstat` calls Ask-Your-Data (`{"query":"..."}` → `{answer, data, intent, ...}`).
   This is the agent read path — count it as an agent read for usage tracking.
 - `read_stat` returns the stat's recent series + summary; pass `from`/`to` (Unix seconds,
-  converted to ISO 8601 at the HTTP boundary) to bound the window. The bucket width is
-  auto-derived from the requested span (≤6h → minute, ≤7d → hour, >7d → day).
+  converted to ISO 8601 at the HTTP boundary) to bound the window. Omit `from` for the
+  last 24 hours. The tool does not take a `resolution` parameter: bucket width is
+  auto-derived from the requested span (≤6h → minute, ≤7d → hour, >7d → day). A
+  client-supplied `resolution` would be discarded.
 - `list_stats` returns the account's stats; pass `type` to filter to `counter` or `value`.
+- To delete a stat and all its points, call `DELETE /api/v1/stats/:name` with
+  `Authorization: Bearer <key>`. That delete is irreversible. Writers are not stopped:
+  a later ingest under the same name auto-creates the stat again. This server does not
+  expose a delete-stat tool; use the HTTP API (or the dashboard) for that.
 
 ## Build & run locally
 
@@ -219,7 +281,7 @@ otherwise (and never logs the key).
 
 For MCP registry listings:
 
-- **Name**: `ezstat-mcp-server`
+- **Name**: `dev.ezstat/ezstat-mcp-server`
 - **Display name**: EzStat
 - **Description**: Push and read metrics with EzStat from any AI agent. Track counters and
   values, then ask natural-language questions over your production telemetry.
