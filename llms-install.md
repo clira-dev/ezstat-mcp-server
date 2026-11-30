@@ -31,6 +31,9 @@ selects streamable HTTP:
 }
 ```
 
+This snippet is not for Cline — use the Cline block below, or run
+`cline mcp add --transport http https://mcp.ezstat.dev`.
+
 For **Cline**, write `~/.cline/data/settings/cline_mcp_settings.json` and use
 `"type": "streamableHttp"` for the hosted endpoint:
 
