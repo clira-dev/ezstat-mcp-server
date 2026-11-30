@@ -32,6 +32,8 @@ key — no npm install, no local process:
 }
 ```
 
+This snippet is not for Cline — see the Cline section below, or run `cline mcp add --transport http https://mcp.ezstat.dev`.
+
 - **Multi-tenant**: every request carries *your* key as `Authorization: Bearer <key>`;
   the server holds no key of its own and each connection only ever sees its own account.
 - **Discovery is free**: `initialize` and `tools/list` work without a key, so clients and
