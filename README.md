@@ -1,5 +1,7 @@
 # EzStat MCP Server
 
+[![clira-dev/ezstat-mcp-server MCP server](https://glama.ai/mcp/servers/clira-dev/ezstat-mcp-server/badges/score.svg)](https://glama.ai/mcp/servers/clira-dev/ezstat-mcp-server)
+
 A standalone [Model Context Protocol](https://modelcontextprotocol.io) server for
 [EzStat](https://ezstat.dev). Let Claude / Cursor / any MCP-compatible agent **push and read your
 metrics natively** — no copy-paste, no dashboard hop. This is the product behind the
@@ -56,17 +58,9 @@ want the server running locally under your own runner.
 | `list_alerts`  | List the account's alerts (id, stat, condition, channel, enabled, last fire).                      |
 | `delete_alert` | Delete an alert by id.                                                                             |
 
-Tool descriptions are tuned for agent reasoning — see `src/server.ts`.
-
 ## Install (Claude Desktop / Claude Code / Cursor)
 
 ### One-line install (npm/pnpm)
-
-> **Version note:** this repo and the hosted endpoint (`https://mcp.ezstat.dev`) are on
-> **0.8.0**. The npm package `ezstat-mcp-server` is currently **0.7.0** — the same seven
-> tools over stdio; 0.8.0 adds the hosted streamable-HTTP transport. 0.8.0 will be published
-> to npm after release review. Until then, use the hosted endpoint or build from source
-> (see *Build & run locally*) for 0.8.0.
 
 ```bash
 # pnpm
@@ -204,10 +198,10 @@ The tools map to real EzStat API routes (all auth by EzStat API key):
 
 ```bash
 pnpm install
-pnpm build       # tsc → dist/
-pnpm start       # node dist/index.js  (stdio MCP server)
-pnpm test        # vitest run  — fully mocked network, no real HTTP
-pnpm dev         # tsx watch src/index.ts
+pnpm build
+pnpm start       # stdio MCP server
+pnpm test        # fully mocked network, no real HTTP
+pnpm dev
 ```
 
 `pnpm start` requires `EZSTAT_API_KEY` to be set; the server exits with a clear error
@@ -230,7 +224,6 @@ For MCP registry listings:
 - **Description**: Push and read metrics with EzStat from any AI agent. Track counters and
   values, then ask natural-language questions over your production telemetry.
 - **Homepage**: <https://ezstat.dev>
-- **Version**: `0.8.0`
 - **Transport**: `stdio` (local) + `streamable-http` (hosted at `https://mcp.ezstat.dev`)
 - **License**: MIT
 - **Repository**: this package's source
