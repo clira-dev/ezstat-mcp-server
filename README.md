@@ -55,9 +55,9 @@ want the server running locally under your own runner.
 | `track_metric` | Record a metric point your app "produced" — counter (+N, default +1) or gauge (e.g. 42.5 ms).      |
 | `ask_ezstat`   | Ask a natural-language question about your metrics (the agent-read path).                         |
 | `read_stat`    | Structured read of a stat: latest value + series + summary (count/min/max/avg/sum) for a window.   |
-| `list_stats`   | List the account's metrics (names + types + description).                                         |
+| `list_stats`   | List the account's metrics (names and types).                                                      |
 | `create_alert` | Create a webhook alert on a stat (threshold / %-change / heartbeat / sustained).                   |
-| `list_alerts`  | List the account's alerts (id, stat, condition, channel, enabled, last fire).                      |
+| `list_alerts`  | List the account's alerts (id, stat, condition, channel, enabled, last trigger time).              |
 | `delete_alert` | Delete an alert by id.                                                                             |
 
 ## Install (Claude Desktop / Claude Code / Cursor / Cline)
@@ -166,7 +166,9 @@ metrics, with every number verified against the retrieved data before it reaches
 **Start free — 10 tracked stats, no card.** Then flat monthly plans: **$19 / $49 / $99**
 (Indie / Pro / Scale), billed monthly in USD, + tax where applicable — see
 [ezstat.dev/pricing](https://ezstat.dev/pricing). Your data is yours: export any time,
-cancel any time. Alerts, anomaly detection and metric correlations are live. Features that
+cancel any time. **Alerts** come with the paid plans — up to 10 (Indie), 25 (Pro) or 150
+(Scale) — delivered by email, webhook or Slack. **Anomaly detection** and **metric correlations**
+are live on Pro and up. Features that
 are not shipped yet (digests) are marked *coming soon* on the site rather than sold — what
 you see live is what works.
 
