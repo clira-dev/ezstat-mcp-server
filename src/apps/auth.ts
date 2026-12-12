@@ -7,8 +7,9 @@
  * docs/openai-apps.md for the exact endpoints it must provide.
  *
  * Token handling rules:
- *   - Access tokens are opaque and are verified by RFC 7662 introspection; the token is then used
- *     as the credential towards the EzStat API (the API must accept it as a Bearer token).
+ *   - Access tokens are opaque and are verified by RFC 7662 introspection. When the introspection
+ *     answer carries ezstat_api_key (EzStat's own authorization server does: the grant's dedicated
+ *     API key), that key is the credential towards the EzStat API; otherwise the token itself is.
  *   - Tokens and the introspection client secret are never logged or echoed.
  *   - Legacy EzStat API keys keep working on the same endpoint unless disabled.
  */
@@ -146,6 +147,8 @@ interface IntrospectionResponse {
   iss?: string;
   name?: string;
   username?: string;
+  /** EzStat authorization server extension: the grant's own API key. Never log it. */
+  ezstat_api_key?: string;
 }
 
 function asArray(v: string | string[] | undefined): string[] {
@@ -223,7 +226,7 @@ export class TokenVerifier {
 
     const principal: Principal = {
       kind: "oauth",
-      token,
+      token: typeof body.ezstat_api_key === "string" && body.ezstat_api_key.trim() ? body.ezstat_api_key.trim() : token,
       id: body.sub,
       name: body.name,
       nickname: body.username,

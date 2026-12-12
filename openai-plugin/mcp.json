@@ -8,9 +8,9 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
-            "authorizationUrl": "https://ezstat.dev/oauth/authorize",
-            "tokenUrl": "https://ezstat.dev/oauth/token",
-            "registrationUrl": "https://ezstat.dev/oauth/register",
+            "authorizationUrl": "https://app.ezstat.dev/oauth/authorize",
+            "tokenUrl": "https://app.ezstat.dev/api/oauth/token",
+            "registrationUrl": "https://app.ezstat.dev/api/oauth/register",
             "client": {
               "mode": "dcr"
             }

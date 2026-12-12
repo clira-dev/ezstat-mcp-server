@@ -53,30 +53,32 @@ This process is only the **resource server**. It:
   that off),
 - never logs or echoes tokens.
 
-### What EzStat still has to provide (not built here)
+### The authorization server (EzStat app, branch feat/oauth-as-20261212 on ezstat-pc)
 
-EzStat has no OAuth authorization server today. The account system (the part that owns login) must
-provide it. Everything below is a requirement, and the URLs in openai-plugin/mcp.json are proposals
-that must be changed to match the real ones:
+The authorization server lives in the EzStat app (ezstat-pc), which owns sign-in, sessions and API
+keys. It is off unless EZSTAT_OAUTH_AS=on (plus EZSTAT_OAUTH_ENC_KEY and the introspection
+credential); every route answers 404 while it is off. Issuer: https://app.ezstat.dev.
 
-1. **Authorization endpoint** (proposed https://ezstat.dev/oauth/authorize): login, a consent screen
-   naming the requested scopes, authorization code with PKCE **S256 only**, exact redirect-URI match,
-   and the RFC 9207 `iss` parameter on the redirect.
-2. **Token endpoint** (proposed https://ezstat.dev/oauth/token): code exchange and refresh tokens,
-   opaque access tokens starting with `ezo_` (configurable), short lifetime, refresh rotation.
-3. **Client registration**: Dynamic Client Registration (proposed /oauth/register), or a Client ID
-   Metadata Document (ChatGPT's is https://chatgpt.com/oauth/client.json), or one pre-registered client.
-   Redirect URIs to allow: `https://chatgpt.com/connector_platform_oauth_redirect` (stable) and
-   `https://chatgpt.com/connector/oauth/{callback_id}` (shown in the developer dashboard).
-4. **Metadata**: RFC 8414 document at the issuer, listing S256, the endpoints and `ezstat.read`/`ezstat.write`.
-5. **Resource parameter**: accept the RFC 8707 `resource` value (the MCP origin) and bind it to the token
-   audience.
-6. **Introspection endpoint** (RFC 7662) for this server, protected with client credentials, returning
-   active, scope, sub, aud, iss, exp.
-7. **Revocation** endpoint and a user-facing "connected apps" list so users can disconnect.
-8. **EzStat API**: accept the OAuth access token as `Authorization: Bearer` on /api/v1/*, and accept it
-   as the credential for ingest (/api/ez, today the `ezkey` field), with the same per-account limits.
-9. A reviewer account that needs no MFA, SMS or email code (see the submission pack).
+| What | URL |
+|---|---|
+| RFC 8414 metadata | https://app.ezstat.dev/.well-known/oauth-authorization-server |
+| Authorization (consent, EzStat sign-in) | https://app.ezstat.dev/oauth/authorize |
+| Token (authorization_code + PKCE S256, refresh rotation) | https://app.ezstat.dev/api/oauth/token |
+| RFC 7591 dynamic client registration | https://app.ezstat.dev/api/oauth/register |
+| RFC 7662 introspection (this server only, Basic auth) | https://app.ezstat.dev/api/oauth/introspect |
+| RFC 7009 revocation | https://app.ezstat.dev/api/oauth/revoke |
+| Owner's connected apps (session) | GET/DELETE https://app.ezstat.dev/api/v1/oauth/grants |
+
+How an account maps to the EzStat API: when the owner allows an app, the authorization server mints
+one dedicated API key for that grant (under the plan's key cap). Introspection returns it as
+ezstat_api_key, and this server then calls the EzStat API with that key, so the EzStat API needs no
+change. Tokens start with ezo_. Redirect URIs allowed by default: https://chatgpt.com/* (exact URIs
+registered per client), including https://chatgpt.com/connector_platform_oauth_redirect and
+https://chatgpt.com/connector/oauth/{callback_id}. The resource (RFC 8707) must equal
+EZSTAT_MCP_PUBLIC_URL (default on both sides: https://mcp.ezstat.dev).
+
+Still needed before go-live: a reviewer account that needs no MFA, SMS or email code (see the
+submission pack), migration 143 applied, and the env on both sides.
 
 ## Configuration (apps mode)
 

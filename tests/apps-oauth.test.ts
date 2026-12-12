@@ -149,6 +149,18 @@ describe("apps mode: authentication and scopes", () => {
     expect(seen.length).toBeGreaterThan(0);
   });
 
+  it("an introspected ezstat_api_key (EzStat's own AS) is the credential, never the token", async () => {
+    const mapped = "ss_live_mappedgrantkey000000000000";
+    valid.add(mapped);
+    const token = as.issue({ apiKey: mapped });
+    const r = await rpc(call("list_stats"), { authorization: "Bearer " + token });
+    expect(r.status).toBe(200);
+    expect(r.json.result.isError).toBeFalsy();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((s) => s.credential === mapped)).toBe(true);
+    expect(JSON.stringify(r.json)).not.toContain(mapped);
+  });
+
   it("get_profile returns the subject from introspection", async () => {
     const token = as.issue({ sub: "acct_42", username: "work" });
     const r = await rpc(call("get_profile"), { authorization: "Bearer " + token });

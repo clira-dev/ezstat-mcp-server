@@ -18,6 +18,7 @@ export interface MockToken {
   exp: number;
   active: boolean;
   username?: string;
+  apiKey?: string;
 }
 
 export interface MockAuthOptions {
@@ -72,7 +73,7 @@ export class MockAuthServer {
   }
 
   /** Mint a token directly (tests that do not need the interactive flow). */
-  issue(o: { sub?: string; scope?: string; aud?: string; expInSec?: number; active?: boolean; username?: string } = {}): string {
+  issue(o: { sub?: string; scope?: string; aud?: string; expInSec?: number; active?: boolean; username?: string; apiKey?: string } = {}): string {
     const token = "ezo_" + b64url(randomBytes(18));
     this.tokens.set(token, {
       sub: o.sub ?? "acct_test_1",
@@ -81,6 +82,7 @@ export class MockAuthServer {
       exp: Math.floor(Date.now() / 1000) + (o.expInSec ?? 3600),
       active: o.active ?? true,
       username: o.username ?? "demo-account",
+      ...(o.apiKey ? { apiKey: o.apiKey } : {}),
     });
     return token;
   }
@@ -198,6 +200,7 @@ export class MockAuthServer {
         iss: this.issuer,
         username: t.username,
         token_type: "Bearer",
+        ...(t.apiKey ? { ezstat_api_key: t.apiKey } : {}),
       });
     }
     res.writeHead(404).end("not found");
