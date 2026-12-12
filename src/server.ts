@@ -25,6 +25,9 @@
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+
+// Schemas are passed as `any`: with @modelcontextprotocol/sdk >= 1.24 the registerTool generics hit
+// TS2589 (type instantiation excessively deep). The SDK still validates inputs and outputs at runtime.
 import { EzStatClient } from "./ezstat-client.js";
 import type { TrackMetricInput } from "./ezstat-client.js";
 
@@ -182,16 +185,34 @@ const listStatsOutput = {
   stats: z.array(statSchema),
 };
 
+// Declared alert fields only. Real API rows can carry nulls and extra columns
+// (window_minutes, cooldown_minutes, channel_config, ...), so rows are mapped through
+// normalizeAlert() before they go into structuredContent.
 const alertSchema = z.object({
   id: z.string(),
-  stat_id: z.string().optional(),
-  stat_name: z.string().nullable().optional(),
-  condition_type: z.string().optional(),
-  threshold: z.number().optional(),
-  channel: z.string().optional(),
-  enabled: z.boolean().optional(),
-  last_triggered_at: z.string().nullable().optional(),
+  stat_id: z.string().nullable(),
+  stat_name: z.string().nullable(),
+  condition_type: z.string().nullable(),
+  threshold: z.number().nullable(),
+  channel: z.string().nullable(),
+  enabled: z.boolean().nullable(),
+  last_triggered_at: z.string().nullable(),
 });
+
+function normalizeAlert(a: unknown): Record<string, unknown> {
+  const r = (a && typeof a === "object" ? a : {}) as Record<string, unknown>;
+  const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+  return {
+    id: typeof r.id === "string" ? r.id : String(r.id ?? ""),
+    stat_id: str(r.stat_id),
+    stat_name: str(r.stat_name),
+    condition_type: str(r.condition_type),
+    threshold: typeof r.threshold === "number" && Number.isFinite(r.threshold) ? r.threshold : null,
+    channel: str(r.channel),
+    enabled: typeof r.enabled === "boolean" ? r.enabled : null,
+    last_triggered_at: str(r.last_triggered_at),
+  };
+}
 
 const createAlertOutput = {
   alert: alertSchema,
@@ -416,7 +437,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
         const alert = await client.createAlert(body);
         return okResult(
           `Alert created (id ${alert.id}): "${args.stat}" ${args.condition_type} ${args.threshold} -> webhook. It is evaluated about every 2 minutes.`,
-          { alert, stat: args.stat, condition_type: args.condition_type, threshold: args.threshold },
+          { alert: normalizeAlert(alert), stat: args.stat, condition_type: args.condition_type, threshold: args.threshold },
         );
       } catch (err) {
         return errorResult(err, "Failed to create alert");
@@ -436,7 +457,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     async () => {
       try {
         const alerts = await client.listAlerts();
-        const structured = { count: alerts.length, alerts };
+        const structured = { count: alerts.length, alerts: alerts.map(normalizeAlert) };
         if (alerts.length === 0) return okResult("No alerts configured.", structured);
         const lines = alerts.map(
           (a) =>
@@ -493,7 +514,13 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     "stat",
     new ResourceTemplate("ezstat://stats/{name}", {
       list: async () => {
-        const stats = await client.listStats();
+        let stats: Awaited<ReturnType<EzStatClient["listStats"]>>;
+        try {
+          stats = await client.listStats();
+        } catch {
+          // Keyless discovery (e.g. hosted endpoint without a key) must still list resources.
+          return { resources: [] };
+        }
         return {
           resources: stats
             .filter((s) => STAT_NAME_PATTERN.test(s.name))

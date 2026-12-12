@@ -233,3 +233,59 @@ describe("prompts", () => {
     expect((p.messages[0]?.content as { text: string }).text).toContain("list_stats");
   });
 });
+
+describe("MUST fix: realistic alert rows in structuredContent", () => {
+  const FULL = {
+    id: UUID,
+    stat_id: null,
+    stat_name: "page_views",
+    condition_type: "above",
+    threshold: null,
+    channel: "webhook",
+    enabled: true,
+    last_triggered_at: null,
+    window_minutes: 15,
+    cooldown_minutes: 60,
+    consecutive_required: 1,
+    channel_config: { webhook_url: "https://hooks.example.com/x" },
+    created_at: "2026-12-11T00:00:00Z",
+  };
+  it("list_alerts maps full rows with nulls and extra keys to the declared fields", async () => {
+    mock.configure({ json: { alerts: [FULL] } });
+    const r = await call("list_alerts");
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toEqual({
+      count: 1,
+      alerts: [{
+        id: UUID, stat_id: null, stat_name: "page_views", condition_type: "above", threshold: null,
+        channel: "webhook", enabled: true, last_triggered_at: null,
+      }],
+    });
+  });
+
+  it("create_alert maps a full created row with extra keys", async () => {
+    mock.queue({ json: STATS });
+    mock.queue({ json: { alert: FULL } });
+    const r = await call("create_alert", { stat: "page_views", condition_type: "above", threshold: 5, webhook_url: "https://hooks.example.com/x" });
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent?.alert).toEqual({
+      id: UUID, stat_id: null, stat_name: "page_views", condition_type: "above", threshold: null,
+      channel: "webhook", enabled: true, last_triggered_at: null,
+    });
+  });
+
+  it("list_stats without id/description/last_updated still validates", async () => {
+    mock.configure({ json: { stats: [{ name: "page_views", type: "counter" }] } });
+    const r = await call("list_stats", {});
+    expect(r.isError).toBeFalsy();
+    expect((r.structuredContent?.stats as Array<{ id: null }>)[0]?.id).toBeNull();
+  });
+});
+
+describe("resources/list without a usable key", () => {
+  it("still lists the static resource when the stat list call fails", async () => {
+    mock.configure({ json: { error: "unauthorized" }, status: 401 });
+    const { resources } = await client.listResources();
+    expect(resources.map((r) => r.uri)).toContain("ezstat://stats");
+  });
+});
