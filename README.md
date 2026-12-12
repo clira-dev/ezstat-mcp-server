@@ -155,6 +155,14 @@ keep `"type": "http"`, which those clients use to select streamable HTTP):
 }
 ```
 
+## ChatGPT, Codex and the OpenAI API
+
+This repo also carries everything needed for the OpenAI side (work in progress, not yet published):
+
+- **ChatGPT / Codex plugin package** in `openai-plugin/` (OAuth remote MCP entry, onboarding skill, review cases). `pnpm openai:plugin:validate` checks it against the published submission limits, `pnpm openai:plugin:zip ezstat.zip` builds the upload ZIP.
+- **Apps mode** for the hosted endpoint: OAuth 2.1 resource server, per-tool scopes, a chart widget. Off unless `EZSTAT_MCP_PUBLIC_URL` is set; see [docs/openai-apps.md](docs/openai-apps.md).
+- **Examples** for the Responses API and the Agents SDK (Python and JavaScript, hosted MCP and function tools) in [examples/openai](examples/openai).
+
 ## About EzStat
 
 [EzStat](https://ezstat.dev) is a dead-simple hosted metrics service: **one HTTP POST in,

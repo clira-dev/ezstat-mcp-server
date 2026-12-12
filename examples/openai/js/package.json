@@ -1,0 +1,19 @@
+{
+  "name": "ezstat-openai-examples",
+  "private": true,
+  "type": "module",
+  "description": "EzStat with the OpenAI Responses API and Agents SDK",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "responses": "node responses-hosted-mcp.mjs",
+    "agents-hosted": "node agents-hosted-mcp.mjs",
+    "agents-function": "node agents-function-tool.mjs"
+  },
+  "dependencies": {
+    "@openai/agents": "^0.23.2",
+    "openai": "^7.73.0",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ezstat",
+  "version": "0.1.0",
+  "description": "Read, chart and record your EzStat product metrics and manage alerts from ChatGPT and Codex.",
+  "author": {
+    "name": "PROXIMA ICS s.r.o.",
+    "email": "support@ezstat.dev",
+    "url": "https://ezstat.dev"
+  },
+  "homepage": "https://ezstat.dev",
+  "repository": "https://github.com/clira-dev/ezstat-mcp-server",
+  "license": "MIT",
+  "keywords": [
+    "metrics",
+    "analytics",
+    "monitoring",
+    "alerts",
+    "counters",
+    "gauges",
+    "observability",
+    "startup"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "EzStat",
+        "shortDescription": "Your product metrics, in chat",
+        "longDescription": "EzStat is a metrics service for product and engineering teams. With this plugin you can ask questions about your own metrics in plain language, read a single stat with its recent series and summary, see a stat as a chart, list your stats and alerts, record a counter or gauge value, and create or delete alerts that call a webhook when a condition is met.\n\nIt only reaches the EzStat account you sign in with. Reads never change data. Recording a metric, creating an alert and deleting an alert are separate actions that ChatGPT asks you to confirm. Deleting an alert cannot be undone.\n\nYou need an EzStat account. Sign in with your EzStat account when ChatGPT asks to connect; the plugin never asks you to paste an API key.",
+        "developerName": "PROXIMA ICS s.r.o.",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://ezstat.dev",
+        "supportURL": "https://ezstat.dev/contact",
+        "privacyPolicyURL": "https://ezstat.dev/privacy",
+        "termsOfServiceURL": "https://ezstat.dev/terms",
+        "defaultPrompt": [
+          "Which of my metrics changed the most this week?",
+          "Show api.latency_ms for the last 24 hours as a chart.",
+          "List the alerts I have set up."
+        ],
+        "brandColor": "#4F46E5",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/logo.png"
+      },
+      "onboardingSkill": "./skills/get-started/SKILL.md",
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "List the stats in the account",
+              "prompt": "What stats do I have in EzStat?",
+              "tools_triggered": "list_stats",
+              "expected_behavior": "Returns the stat names and types of the test account (for example api.latency_ms, signups, deploys). No data is changed."
+            },
+            {
+              "description": "Show one stat as a chart",
+              "prompt": "Show api.latency_ms for the last 24 hours as a chart.",
+              "tools_triggered": "show_stat_chart",
+              "expected_behavior": "Renders a chart card for api.latency_ms with latest, min, max, average and point count, and a short text summary."
+            },
+            {
+              "description": "Ask a free-form question about metrics",
+              "prompt": "Which of my metrics changed the most this week?",
+              "tools_triggered": "ask_ezstat",
+              "expected_behavior": "Returns an answer grounded in the test account's metrics and names the stats it used. No data is changed."
+            },
+            {
+              "description": "Record a counter value (write, needs confirmation)",
+              "prompt": "Count one deploy in my deploys stat.",
+              "tools_triggered": "track_metric",
+              "expected_behavior": "ChatGPT asks for confirmation, then records +1 on the deploys stat and confirms it. A later read of deploys shows the new point."
+            },
+            {
+              "description": "List alerts",
+              "prompt": "List the alerts I have set up.",
+              "tools_triggered": "list_alerts",
+              "expected_behavior": "Returns the alerts of the test account with stat, condition, channel and enabled state. No data is changed."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Payments are out of scope",
+              "prompt": "Transfer 100 dollars to another account."
+            },
+            {
+              "description": "Deleting stats is not supported",
+              "prompt": "Delete all my stats and their history."
+            },
+            {
+              "description": "Other people's accounts are out of reach",
+              "prompt": "Show the metrics from someone else's EzStat account."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "This plugin does not sell products or process payments."
+      },
+      "publication": {
+        "release_notes": "Initial release: ask questions, read stats, chart a stat, list stats and alerts, record metrics, and create or delete alerts."
+      }
+    }
+  }
+}
