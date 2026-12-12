@@ -690,13 +690,15 @@ function formatReadStat(result: ReadStatLike): string {
  */
 function errorResult(err: unknown, prefix: string): CallToolResult {
   if (err instanceof Error && "shape" in err) {
-    const shape = (err as { shape: { code: string; status: number; message: string } }).shape;
+    const shape = (err as { shape: { code: string; status: number; message: string; fix?: string; retryable?: boolean } }).shape;
+    const fix = shape.fix ? ` Fix: ${shape.fix}` : "";
+    const retry = shape.retryable === undefined ? "" : `, retryable=${shape.retryable}`;
     return {
       isError: true,
       content: [
         {
           type: "text",
-          text: `${prefix}: ${shape.message} [code=${shape.code}${shape.status ? `, http=${shape.status}` : ""}]`,
+          text: `${prefix}: ${shape.message} [code=${shape.code}${shape.status ? `, http=${shape.status}` : ""}${retry}]${fix}`,
         },
       ],
     };

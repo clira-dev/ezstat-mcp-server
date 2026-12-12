@@ -8,6 +8,7 @@
  * - AbortController-driven timeouts are wired into every request.
  */
 
+import { problemDetailsOn } from "./flags.js";
 import type { EzStatConfig } from "./config.js";
 
 export interface EzStatErrorShape {
@@ -19,6 +20,10 @@ export interface EzStatErrorShape {
   message: string;
   /** Underlying transport / parse detail, NOT included in the user-facing message. */
   cause?: string;
+  /** A13: the API's one-line fix hint (RFC 9457 problem extension), when it sent one. */
+  fix?: string;
+  /** A13: true when the API said the same request may succeed later. */
+  retryable?: boolean;
 }
 
 export class EzStatApiError extends Error {
@@ -255,14 +260,14 @@ export class EzStatClient {
   async deleteAlert(id: string): Promise<void> {
     const url = this.resolveUrl(`/api/v1/alerts/${encodeURIComponent(id)}`);
     await this.run<unknown>("DELETE", url, {
-      Accept: "application/json",
+      Accept: acceptHeader(),
       Authorization: `Bearer ${this.config.apiKey}`,
     }, undefined);
   }
 
   private async getJson<T>(path: string, opts: { bearer: boolean }): Promise<T> {
     const url = this.resolveUrl(path);
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers: Record<string, string> = { Accept: acceptHeader() };
     if (opts.bearer) headers.Authorization = `Bearer ${this.config.apiKey}`;
     return this.run<T>("GET", url, headers, undefined);
   }
@@ -275,7 +280,7 @@ export class EzStatClient {
     const url = this.resolveUrl(path);
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      Accept: "application/json",
+      Accept: acceptHeader(),
     };
     if (opts.bearer) headers.Authorization = `Bearer ${this.config.apiKey}`;
     return this.run<T>("POST", url, headers, JSON.stringify(body), opts.allowStatuses);
@@ -329,17 +334,24 @@ export class EzStatClient {
 
     if (!res.ok && !(allowStatuses && allowStatuses.has(res.status))) {
       const serverMessage = parseServerErrorMessage(text);
+      const problem = problemDetailsOn() ? parseServerProblem(text) : {};
       // Free plan + write tool: the API answers 403 "MCP is read-only on the Free plan; ...".
       if (res.status === 403 && isMcpReadOnlyMessage(serverMessage)) {
         throw new EzStatApiError({ status: res.status, code: MCP_READ_ONLY_CODE, message: MCP_READ_ONLY_FRIENDLY });
       }
       throw new EzStatApiError({
         status: res.status,
-        code: statusToCode(res.status),
-        message: serverMessage ?? `EzStat API returned HTTP ${res.status} ${res.statusText || ""}`.trim(),
+        code: problem.code ?? statusToCode(res.status),
+        message: serverMessage ?? problem.detail ?? `EzStat API returned HTTP ${res.status} ${res.statusText || ""}`.trim(),
+        ...(problem.fix ? { fix: problem.fix } : {}),
+        ...(problem.retryable !== undefined ? { retryable: problem.retryable } : {}),
       });
     }
 
+    // A 429 is never a success, whatever its body (judge A13 #2).
+    if (!text && res.status === 429) {
+      throw new EzStatApiError({ status: 429, code: "rate_limited", message: "EzStat is rate limiting this key; nothing was stored. Retry later." });
+    }
     if (!text) return undefined as unknown as T;
 
     // The EZ endpoint surfaces application errors as HTTP 200/429 + `{status:"error",msg:"..."}` —
@@ -348,15 +360,22 @@ export class EzStatClient {
       const parsed = JSON.parse(text) as unknown;
       if (parsed && typeof parsed === "object") {
         const obj = parsed as Record<string, unknown>;
-        if (obj.status === "error" && typeof obj.msg === "string") {
+        const legacyError = obj.status === "error" || obj.legacy_status === "error";
+        const numericError = typeof obj.status === "number" && obj.status >= 400;
+        const msg = typeof obj.msg === "string" ? obj.msg : typeof obj.detail === "string" ? obj.detail : typeof obj.error === "string" ? obj.error : null;
+        if ((legacyError || numericError || res.status === 429) && (msg !== null || res.status === 429)) {
+          const message = msg ?? "EzStat is rate limiting this key; nothing was stored. Retry later.";
           // The EZ endpoint keeps HTTP 200 for a decided refusal unless X-EzStat-Strict is set.
-          if (isMcpReadOnlyMessage(obj.msg)) {
+          if (isMcpReadOnlyMessage(message)) {
             throw new EzStatApiError({ status: res.status, code: MCP_READ_ONLY_CODE, message: MCP_READ_ONLY_FRIENDLY });
           }
+          const problem = problemDetailsOn() ? parseServerProblem(text) : {};
           throw new EzStatApiError({
             status: res.status,
-            code: res.status === 429 ? "rate_limited" : "api_error",
-            message: obj.msg,
+            code: res.status === 429 ? "rate_limited" : (problem.code ?? "api_error"),
+            message,
+            ...(problem.fix ? { fix: problem.fix } : {}),
+            ...(problem.retryable !== undefined ? { retryable: problem.retryable } : {}),
           });
         }
       }
@@ -516,6 +535,27 @@ function parseServerErrorMessage(text: string): string | null {
   }
 }
 
+/**
+ * A13: read the machine-readable members of an RFC 9457 problem body (or a legacy body the API
+ * enriched with them). Only a snake_case code and short strings are taken; nothing else is echoed.
+ */
+export function parseServerProblem(text: string): { code?: string; fix?: string; detail?: string; retryable?: boolean } {
+  if (!text || text.length > 8_192) return {};
+  try {
+    const j: unknown = JSON.parse(text);
+    if (!j || typeof j !== "object" || Array.isArray(j)) return {};
+    const o = j as Record<string, unknown>;
+    const out: { code?: string; fix?: string; detail?: string; retryable?: boolean } = {};
+    if (typeof o.code === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(o.code)) out.code = o.code;
+    if (typeof o.fix === "string" && o.fix.length <= 400) out.fix = scrubKeyLike(o.fix);
+    if (typeof o.detail === "string" && o.detail.length <= 400) out.detail = scrubKeyLike(o.detail);
+    if (typeof o.retryable === "boolean") out.retryable = o.retryable;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 /** Convert Unix-seconds to ISO 8601 (`Date.parse`-compatible on the server side). */
 function unixSecondsToIso(unixSeconds: number): string {
   if (!Number.isFinite(unixSeconds) || unixSeconds < 0) {
@@ -548,4 +588,9 @@ export interface CreateAlertInput {
   channel: string;
   channel_config?: { webhook_url?: string; slack_channel?: string };
   cooldown_minutes?: number | null;
+}
+
+/** A13: ask for RFC 9457 bodies only when problem details are switched on. */
+function acceptHeader(): string {
+  return problemDetailsOn() ? "application/json, application/problem+json" : "application/json";
 }

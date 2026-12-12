@@ -15,9 +15,11 @@
  * boot-without-key behavior):
  *   - `initialize` and `tools/list` are served WITHOUT a key, so agents and
  *     registry inspectors can discover the tool surface with zero setup.
- *   - every tool CALL requires the per-request key. A missing key produces a
- *     clean in-band MCP tool error (isError: true) telling the agent exactly
- *     which header to send — never a crash, never a hung connection.
+ *   - every tool CALL requires the per-request key. A13 (agent-first, 12 Dec 2026): a keyless
+ *     tools/call is answered with a REAL HTTP 401 + WWW-Authenticate (RFC 6750 / MCP authorization),
+ *     whose JSON-RPC error carries a machine-readable problem (code missing_api_key, fix, docs), so
+ *     agents and MCP clients can start their sign-in instead of parsing prose. OFF unless
+ *     EZSTAT_MCP_PROBLEM_DETAILS=on; off = the old in-band tool error (HTTP 200, isError: true).
  *   - an invalid key surfaces the EzStat API's 401/403 as a clean tool error.
  *
  * STATELESS: each POST builds a fresh McpServer + StreamableHTTPServerTransport
@@ -30,6 +32,7 @@ import { pathToFileURL } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { EzStatConfigError, loadConfigForKey } from "./config.js";
 import { EzStatClient } from "./ezstat-client.js";
+import { problemDetailsOn } from "./flags.js";
 import { buildServer } from "./server.js";
 
 export const DEFAULT_HTTP_PORT = 8432;
@@ -60,6 +63,53 @@ function bearerKey(req: http.IncomingMessage): string | null {
   const match = /^Bearer\s+(.+)$/i.exec(header.trim());
   const key = match?.[1]?.trim();
   return key ? key : null;
+}
+
+/** A13: the 401 challenge for a keyless tool call. resource_metadata is added only when configured. */
+export function wwwAuthenticateHeader(env: NodeJS.ProcessEnv = process.env): string {
+  const prm = (env.EZSTAT_MCP_RESOURCE_METADATA_URL ?? "").trim();
+  const parts = ['Bearer realm="ezstat"'];
+  if (prm) parts.push('resource_metadata="' + prm.replace(/"/g, "") + '"');
+  return parts.join(", ");
+}
+
+export const MISSING_KEY_PROBLEM = {
+  type: "https://ezstat.dev/docs/errors#missing_api_key",
+  title: "API key missing",
+  status: 401,
+  code: "missing_api_key",
+  detail: "This MCP tool call carried no EzStat API key.",
+  fix: "Send your EzStat API key as Authorization: Bearer <key> on every MCP request; get a key at https://ezstat.dev.",
+  retryable: false,
+} as const;
+
+/** Methods that need the caller's key. Discovery (initialize, tools/list, prompts, resources/list) stays keyless. */
+const KEYED_METHODS = new Set(["tools/call"]);
+
+/** True when a parsed JSON-RPC body (single message or batch) contains a method that needs a key. */
+export function bodyNeedsKey(parsed: unknown): boolean {
+  const msgs = Array.isArray(parsed) ? parsed : [parsed];
+  return msgs.some(
+    (m) => !!m && typeof m === "object" && typeof (m as { method?: unknown }).method === "string" &&
+      KEYED_METHODS.has((m as { method: string }).method),
+  );
+}
+
+
+const MAX_BODY_BYTES = 4 * 1024 * 1024;
+
+async function readBody(req: http.IncomingMessage): Promise<string | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let tooBig = false;
+  // Keep reading to the end even when too big, so the 413 is written on a live socket.
+  for await (const chunk of req) {
+    const b = typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer);
+    size += b.length;
+    if (size > MAX_BODY_BYTES) tooBig = true;
+    else chunks.push(b);
+  }
+  return tooBig ? null : Buffer.concat(chunks).toString("utf8");
 }
 
 function jsonRpcError(res: http.ServerResponse, status: number, code: number, message: string): void {
@@ -130,6 +180,39 @@ async function handleRequest(
     }
   }
 
+  // A13: a keyless tool call gets a real 401 challenge. The body is read here only for keyless
+  // requests; it is handed to the transport already parsed, so nothing is read twice.
+  let parsedBody: unknown = undefined;
+  if (!apiKey && problemDetailsOn()) {
+    const raw = await readBody(req);
+    if (raw === null) {
+      jsonRpcError(res, 413, -32600, "Request body too large.");
+      return;
+    }
+    try {
+      parsedBody = JSON.parse(raw);
+    } catch {
+      jsonRpcError(res, 400, -32700, "Parse error: the body is not valid JSON.");
+      return;
+    }
+    if (bodyNeedsKey(parsedBody)) {
+      const id = !Array.isArray(parsedBody) && parsedBody && typeof parsedBody === "object"
+        ? ((parsedBody as { id?: unknown }).id ?? null)
+        : null;
+      res.writeHead(401, {
+        "content-type": "application/json",
+        "www-authenticate": wwwAuthenticateHeader(),
+      }).end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          error: { code: -32001, message: MISSING_KEY_PROBLEM.fix, data: MISSING_KEY_PROBLEM },
+          id,
+        }),
+      );
+      return;
+    }
+  }
+
   const server = buildServer({ client });
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless — no Mcp-Session-Id issued or required
@@ -142,7 +225,7 @@ async function handleRequest(
   });
 
   await server.connect(transport);
-  await transport.handleRequest(req, res);
+  await transport.handleRequest(req, res, parsedBody);
 }
 
 async function main(): Promise<void> {
