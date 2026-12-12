@@ -20,6 +20,12 @@
  * Write tools are readOnlyHint: false; delete_alert is destructiveHint: true. Every tool that
  * returns data declares an outputSchema and returns matching structuredContent next to the
  * unchanged text content.
+ *
+ * Apps mode (hosted HTTP for the ChatGPT / Codex plugin directory, see docs/openai-apps.md) adds,
+ * only when BuildServerDeps.apps is set: per-tool OAuth securitySchemes and status strings in _meta,
+ * openWorldHint tuned to the plugin guidelines (bounded private account = false; create_alert, which
+ * calls an arbitrary webhook, = true), a read-only get_profile tool and a show_stat_chart render
+ * tool backed by an MCP Apps UI resource. Without apps nothing changes.
  */
 
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -30,6 +36,7 @@ import { z } from "zod";
 // TS2589 (type instantiation excessively deep). The SDK still validates inputs and outputs at runtime.
 import { EzStatClient } from "./ezstat-client.js";
 import type { TrackMetricInput } from "./ezstat-client.js";
+import { registerChartUi, type ChartUiOptions } from "./apps/ui.js";
 
 const STAT_NAME_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -231,6 +238,121 @@ const deleteAlertOutput = {
   deleted: z.literal(true),
 };
 
+// ─── Apps mode (ChatGPT / Codex plugin directory) ─────────────────────────────
+
+/** Cap on points returned in structuredContent by show_stat_chart (first and last always kept). */
+export const MAX_STRUCTURED_POINTS = 1000;
+
+const chartPointShape = z.object({ t: z.number().describe("Unix seconds"), v: z.number() });
+// Optional (absent) instead of nullable: a single-type JSON Schema is the most portable dialect.
+const chartSummaryShape = z
+  .object({
+    count: z.number().optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    avg: z.number().optional(),
+    sum: z.number().optional(),
+    truncated: z.boolean().optional(),
+  })
+  .optional();
+
+const chartOutputShape = {
+  name: z.string(),
+  type: z.string().optional(),
+  description: z.string().optional(),
+  summary: chartSummaryShape,
+  point_count: z.number().int().describe("Number of points the API returned for the range."),
+  points: z.array(chartPointShape).describe("The series (evenly downsampled when above " + MAX_STRUCTURED_POINTS + " points)."),
+  downsampled: z.boolean(),
+};
+
+const profileOutputShape = {
+  id: z.string().min(1).describe("Opaque, stable identifier of the connected EzStat account."),
+  name: z.string().optional(),
+  nickname: z.string().optional(),
+};
+
+/** Per-tool OAuth scopes (names are configurable by the deployment). */
+export interface AppsScopes {
+  read: string;
+  write: string;
+}
+
+export interface AppsDeps {
+  /** Per-tool securitySchemes: tools advertise OAuth 2.0 with these scopes. */
+  scopes?: AppsScopes;
+  /** Resolve the profile of the credential on this request; enables the get_profile tool. */
+  getProfile?: () => Promise<{ id: string; name?: string; nickname?: string }>;
+  /** Register the show_stat_chart render tool and its UI resource. */
+  ui?: ChartUiOptions | boolean;
+}
+
+/** Apps-mode metadata per core tool: scope kind, ChatGPT status strings (<= 64 chars), openWorldHint. */
+export const APPS_TOOL_META: Record<(typeof TOOL_NAMES)[number], { kind: "read" | "write"; invoking: string; invoked: string; openWorld: boolean }> = {
+  track_metric: { kind: "write", invoking: "Recording metric…", invoked: "Metric recorded", openWorld: false },
+  ask_ezstat: { kind: "read", invoking: "Asking EzStat…", invoked: "Answer ready", openWorld: false },
+  read_stat: { kind: "read", invoking: "Reading stat…", invoked: "Stat read", openWorld: false },
+  list_stats: { kind: "read", invoking: "Listing stats…", invoked: "Stats listed", openWorld: false },
+  create_alert: { kind: "write", invoking: "Creating alert…", invoked: "Alert created", openWorld: true },
+  list_alerts: { kind: "read", invoking: "Listing alerts…", invoked: "Alerts listed", openWorld: false },
+  delete_alert: { kind: "write", invoking: "Deleting alert…", invoked: "Alert deleted", openWorld: false },
+};
+
+function securitySchemes(apps: AppsDeps | undefined, kind: "read" | "write"): Record<string, unknown> {
+  if (!apps?.scopes) return {};
+  return { securitySchemes: [{ type: "oauth2", scopes: [apps.scopes[kind]] }] };
+}
+
+function toolMeta(
+  apps: AppsDeps | undefined,
+  kind: "read" | "write",
+  invoking: string,
+  invoked: string,
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    ...securitySchemes(apps, kind),
+    "openai/toolInvocation/invoking": invoking,
+    "openai/toolInvocation/invoked": invoked,
+    ...extra,
+  };
+}
+
+/** Drop null/undefined members (chart output schema uses optional fields, never null). */
+export function omitNull(obj: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    if (v !== null && v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+/** Evenly downsample to at most max points, always keeping the first and the last. */
+export function downsample<T>(rows: T[], max: number): { rows: T[]; downsampled: boolean } {
+  if (rows.length <= max) return { rows, downsampled: false };
+  const out: T[] = [];
+  const step = (rows.length - 1) / (max - 1);
+  for (let i = 0; i < max; i++) {
+    const row = rows[Math.round(i * step)];
+    if (row !== undefined) out.push(row);
+  }
+  return { rows: out, downsampled: true };
+}
+
+/** structuredContent of show_stat_chart (the widget reads these fields). */
+export function chartStructured(result: Awaited<ReturnType<EzStatClient["readStat"]>>): Record<string, unknown> {
+  const ds = downsample(result.dataPoints, MAX_STRUCTURED_POINTS);
+  return omitNull({
+    name: result.name,
+    type: result.type,
+    description: result.description,
+    summary: result.summary ? omitNull(result.summary) : null,
+    point_count: result.dataPoints.length,
+    points: ds.rows,
+    downsampled: ds.downsampled,
+  });
+}
+
 export interface BuildServerDeps {
   client: EzStatClient;
   /**
@@ -240,6 +362,8 @@ export interface BuildServerDeps {
    * enforces.
    */
   toolFilter?: ToolFilter;
+  /** Apps mode extras (hosted endpoint for the ChatGPT / Codex plugin directory). Off when absent. */
+  apps?: AppsDeps;
 }
 
 export interface ToolFilter {
@@ -276,7 +400,7 @@ export function toolAllowed(name: string, annotations: ToolAnnotations | undefin
 }
 
 export function buildServer(deps: BuildServerDeps): McpServer {
-  const { client, toolFilter } = deps;
+  const { client, toolFilter, apps } = deps;
   const server = new McpServer(
     {
       name: "ezstat",
@@ -298,8 +422,19 @@ export function buildServer(deps: BuildServerDeps): McpServer {
   // A30: tools outside the connection's filter are never registered (absent from tools/list,
   // and a direct tools/call gets the SDK's unknown-tool error).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // Apps mode: add per-tool securitySchemes / status strings to _meta and set openWorldHint per
+  // the plugin guidelines. Without apps the config is registered exactly as written below.
+  const withApps = (name: string, config: any): any => {
+    const m = apps ? APPS_TOOL_META[name as keyof typeof APPS_TOOL_META] : undefined;
+    if (!m) return config;
+    return {
+      ...config,
+      annotations: { ...config.annotations, openWorldHint: m.openWorld },
+      _meta: { ...(config._meta ?? {}), ...toolMeta(apps, m.kind, m.invoking, m.invoked) },
+    };
+  };
   const register = ((name: string, config: any, cb: any) =>
-    toolAllowed(name, config?.annotations, toolFilter) ? server.registerTool(name, config, cb) : undefined) as typeof server.registerTool;
+    toolAllowed(name, config?.annotations, toolFilter) ? server.registerTool(name, withApps(name, config), cb) : undefined) as typeof server.registerTool;
 
   register(
     "track_metric",
@@ -680,6 +815,61 @@ export function buildServer(deps: BuildServerDeps): McpServer {
       ],
     });}
   );
+
+  // ─── Apps mode extras (ChatGPT / MCP Apps hosts) ─────────────────────────────
+  const READ_ONLY_TOOL = { readOnlyHint: true } as const;
+
+  if (apps?.getProfile && toolAllowed("get_profile", READ_ONLY_TOOL, toolFilter)) {
+    const getProfile = apps.getProfile;
+    server.registerTool(
+      "get_profile",
+      {
+        title: "Show the connected account",
+        description:
+          "Return a stable, opaque identifier and display label for the EzStat account this connection is signed in to. Read-only; takes no arguments.",
+        inputSchema: {},
+        outputSchema: profileOutputShape as any,
+        annotations: { title: "Show the connected account", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        _meta: { ...securitySchemes(apps, "read"), "openai/profile": true },
+      },
+      async () => {
+        try {
+          const p = await getProfile();
+          const structured: Record<string, string> = { id: p.id };
+          if (p.name) structured.name = p.name;
+          if (p.nickname) structured.nickname = p.nickname;
+          return okResult(JSON.stringify(structured), structured);
+        } catch (err) {
+          return errorResult(err, "Failed to read the connected account");
+        }
+      },
+    );
+  }
+
+  if (apps?.ui && toolAllowed("show_stat_chart", READ_ONLY_TOOL, toolFilter)) {
+    registerChartUi(server, {
+      options: apps.ui === true ? {} : apps.ui,
+      meta: (invoking, invoked, extra) => toolMeta(apps, "read", invoking, invoked, extra),
+      run: async (a: { name: string; from?: number; to?: number }) => {
+        try {
+          const result = await client.readStat({ name: a.name, from: a.from, to: a.to });
+          const avg = result.summary?.avg;
+          const text =
+            "Chart of " + result.name + ": " + result.dataPoints.length + " points" +
+            (result.summary
+              ? ", min " + (result.summary.min ?? "n/a") + ", max " + (result.summary.max ?? "n/a") +
+                ", avg " + (avg == null ? "n/a" : Math.round(avg * 100) / 100)
+              : "") +
+            ".";
+          return okResult(text, chartStructured(result));
+        } catch (err) {
+          return errorResult(err, "Failed to chart stat \"" + a.name + "\"");
+        }
+      },
+      readStatSchema,
+      statOutputShape: chartOutputShape,
+    });
+  }
 
   return server;
 }

@@ -33,7 +33,7 @@ describe("A13 flag OFF (default) = 0.8.1 behaviour", () => {
     const body = JSON.stringify({ status: "error", msg: "Stat limit reached (10/10)", code: "stat_limit_reached", fix: "Reuse an existing stat name." });
     await expect(clientAnswering(403, body, seen).listStats()).rejects.toMatchObject({ shape: { status: 403 } });
     expect((await clientAnswering(403, body).listStats().catch((e) => e)).shape.code).not.toBe("stat_limit_reached");
-    expect(seen[0].Accept).toBe("application/json");
+    expect(seen[0]!.Accept).toBe("application/json");
     const err = await clientAnswering(403, body).listStats().catch((e) => e);
     expect(err.shape.fix).toBeUndefined();
   });
@@ -45,7 +45,7 @@ describe("A13 flag ON", () => {
     const seen: Array<Record<string, string>> = [];
     const body = JSON.stringify({ status: "error", msg: "Stat limit reached (10/10)", code: "stat_limit_reached", fix: "Reuse an existing stat name.", retryable: false });
     await expect(clientAnswering(403, body, seen).listStats()).rejects.toMatchObject({ shape: { status: 403, code: "stat_limit_reached", fix: "Reuse an existing stat name.", retryable: false } });
-    expect(seen[0].Accept).toBe("application/json, application/problem+json");
+    expect(seen[0]!.Accept).toBe("application/json, application/problem+json");
   });
 });
 
@@ -95,7 +95,7 @@ describe("A13 HTTP: keyless tools/call", () => {
     expect(res.status).toBe(200);
     const rpc = (await res.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } };
     expect(rpc.result.isError).toBe(true);
-    expect(rpc.result.content[0].text).toContain("Authorization: Bearer");
+    expect(rpc.result.content[0]!.text).toContain("Authorization: Bearer");
   });
   it("flag on: a real 401 with WWW-Authenticate and a problem", async () => {
     process.env.EZSTAT_MCP_PROBLEM_DETAILS = "on";

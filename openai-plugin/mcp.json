@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "ezstat": {
+      "type": "streamable-http",
+      "url": "https://mcp.ezstat.dev",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://ezstat.dev/oauth/authorize",
+            "tokenUrl": "https://ezstat.dev/oauth/token",
+            "registrationUrl": "https://ezstat.dev/oauth/register",
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
+    }
+  }
+}

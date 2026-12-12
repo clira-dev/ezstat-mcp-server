@@ -35,3 +35,7 @@ coverage/
 
 # Local agent tooling state
 .omo/
+.local-run.json
+
+__pycache__/
+*.pyc
