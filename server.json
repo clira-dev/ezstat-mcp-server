@@ -6,7 +6,7 @@
     "url": "https://github.com/clira-dev/ezstat-mcp-server",
     "source": "github"
   },
-  "version": "0.8.0",
+  "version": "0.8.1",
   "remotes": [
     {
       "type": "streamable-http",
@@ -25,7 +25,7 @@
     {
       "registryType": "npm",
       "identifier": "ezstat-mcp-server",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "transport": {
         "type": "stdio"
       },

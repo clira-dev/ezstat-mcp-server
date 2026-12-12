@@ -129,7 +129,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
   const server = new McpServer(
     {
       name: "ezstat",
-      version: "0.8.0",
+      version: "0.8.1",
     },
     {
       instructions:

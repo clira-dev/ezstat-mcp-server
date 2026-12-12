@@ -280,6 +280,10 @@ otherwise (and never logs the key).
 - HTTP errors carry a stable machine-readable `code` (`unauthorized`, `rate_limited`,
   `timeout`, `not_found`, `server_error`, ...) and a human-readable `message` safe to relay.
 - Tests mock the network — no real HTTP leaves the test process.
+- Every request to the EzStat API carries `X-EzStat-Client: mcp`. On the Free plan the API keeps MCP
+  read-only: `track_metric`, `create_alert` and `delete_alert` come back as a tool error with code
+  `mcp_read_only` and an upgrade pointer; `ask_ezstat`, `read_stat`, `list_stats` and `list_alerts` keep
+  working. Indie, Pro and Scale get full read/write.
 
 ## Registry metadata
 

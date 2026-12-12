@@ -103,7 +103,7 @@ describe("MCP streamable HTTP transport", () => {
     expect(rpc.error).toBeUndefined();
     const serverInfo = (rpc.result as { serverInfo?: { name?: string; version?: string } }).serverInfo;
     expect(serverInfo?.name).toBe("ezstat");
-    expect(serverInfo?.version).toBe("0.8.0");
+    expect(serverInfo?.version).toBe("0.8.1");
   });
 
   it("serves tools/list WITHOUT an API key (all 7 tools visible)", async () => {

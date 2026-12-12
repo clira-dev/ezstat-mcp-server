@@ -1,6 +1,6 @@
 {
   "name": "ezstat-mcp-server",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Model Context Protocol server for EzStat — let AI agents push and read your metrics natively.",
   "type": "module",
   "main": "dist/index.js",
@@ -54,7 +54,7 @@
     "displayName": "EzStat",
     "description": "Push and read metrics with EzStat from any AI agent. Track counters and values, then ask natural-language questions over your production telemetry.",
     "homepage": "https://ezstat.dev",
-    "version": "0.8.0",
+    "version": "0.8.1",
     "transport": "stdio",
     "hostedEndpoint": "https://mcp.ezstat.dev",
     "tools": [
