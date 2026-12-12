@@ -1,10 +1,9 @@
 # Changelog
 
-## 0.8.1 (unreleased)
+## 0.8.1 - 2026-12-12
 
 - Every request to the EzStat API now carries the header `X-EzStat-Client: mcp`.
-- When the API refuses a write because the account is on the Free plan, where MCP is read-only
-  (`track_metric`, `create_alert`, `delete_alert`), the server returns a tool error with code
+- If the API refuses a write for plan reasons, the server returns a tool error with code
   `mcp_read_only` and a pointer to the HTTP API, the SDKs, the dashboard and the upgrade page.
   Read tools (`ask_ezstat`, `read_stat`, `list_stats`, `list_alerts`) are unchanged.
 - Any other 403 keeps its existing `unauthorized` mapping.
@@ -16,8 +15,7 @@
 - `outputSchema` and `structuredContent` on every tool, alongside the unchanged text result.
 - Resources: `ezstat://stats` (stat list) and `ezstat://stats/{name}` (one stat's recent values).
 - Prompts: `chart_metric`, `set_alert`, `analyze_metrics`.
-- Tool descriptions, server instructions and README state the plan split: on the Free plan MCP is
-  read-only, so the write tools are refused there; read tools, resources and prompts work on every plan.
+- Tool descriptions, server instructions and README state that MCP is on every plan, within plan limits.
 - `@modelcontextprotocol/sdk` upgraded to 1.32.2 (latest MCP protocol version 2025-11-25).
 
 ## 0.8.0

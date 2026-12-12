@@ -2,13 +2,13 @@
  * Build the MCP server: seven EzStat tools, two resources and three prompts.
  *
  * Tools:
- *   - track_metric  : record a metric point (WRITE; refused on the Free plan, where MCP is read-only).
+ *   - track_metric  : record a metric point (WRITE).
  *   - ask_ezstat    : natural-language question about the account's metrics (read).
  *   - read_stat     : structured read of one stat (read).
  *   - list_stats    : list the account's stats (read).
- *   - create_alert  : create a webhook alert (WRITE; refused on the Free plan).
+ *   - create_alert  : create a webhook alert (WRITE).
  *   - list_alerts   : list the account's alerts (read).
- *   - delete_alert  : delete an alert (WRITE, destructive; refused on the Free plan).
+ *   - delete_alert  : delete an alert (WRITE, destructive).
  *
  * Resources:
  *   - ezstat://stats            the account's stat list (JSON)
@@ -33,11 +33,11 @@ import type { TrackMetricInput } from "./ezstat-client.js";
 
 const STAT_NAME_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
-/** Sentence appended to every write tool description (Free plan = read-only MCP). */
+/** Sentence appended to every write tool description (MCP is on every plan, within plan limits). */
 export const FREE_WRITE_NOTE =
-  "Writes data. On the Free plan MCP is read-only, so this tool is refused with code mcp_read_only; Indie, Pro and Scale can use it.";
+  "Writes data. Available on every plan, within plan limits.";
 /** Sentence appended to every read tool description. */
-export const FREE_READ_NOTE = "Read-only: works on every plan, including Free.";
+export const FREE_READ_NOTE = "Read-only: does not change data. Available on every plan, within plan limits.";
 
 const READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const WRITE_ADD: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
@@ -250,8 +250,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
         "Use `read_stat` for a structured recent-value/series/summary read of one stat. " +
         "Use `ask_ezstat` for natural-language questions over the account's metrics. " +
         "Use `create_alert`/`list_alerts`/`delete_alert` to get a webhook when a metric crosses a threshold, moves too fast, or goes quiet. " +
-        "Plans: on the Free plan MCP is read-only, so the write tools `track_metric`, `create_alert` and `delete_alert` are refused with code mcp_read_only; " +
-        "the read tools, resources and prompts work on every plan. Indie, Pro and Scale have full MCP read/write. " +
+        "Plans: MCP is on every plan, within plan limits; the tools, resources and prompts are the same on each plan. " +
         "Resources: ezstat://stats (stat list) and ezstat://stats/{name} (recent values). Prompts: chart_metric, set_alert, analyze_metrics.",
     },
   );
@@ -496,7 +495,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     "ezstat://stats",
     {
       title: "EzStat stat list",
-      description: "The account's stats (names, types, descriptions) as JSON. Read-only: works on every plan, including Free.",
+      description: "The account's stats (names, types, descriptions) as JSON. Read-only: available on every plan, within plan limits.",
       mimeType: "application/json",
       annotations: { audience: ["assistant"], priority: 0.8 },
     },
@@ -536,7 +535,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     }),
     {
       title: "EzStat stat recent values",
-      description: "One stat's recent values, series and summary for the last 24 hours, as JSON. Read-only: works on every plan, including Free.",
+      description: "One stat's recent values, series and summary for the last 24 hours, as JSON. Read-only: available on every plan, within plan limits.",
       mimeType: "application/json",
     },
     async (uri, variables) => {
@@ -587,7 +586,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     {
       title: "Set an alert",
       description:
-        "Plan and create a webhook alert on a stat. Creating alerts is a write: on the Free plan MCP is read-only, so create_alert is refused there; Indie, Pro and Scale can create alerts.",
+        "Plan and create a webhook alert on a stat. Creating an alert is a write and follows your plan's alert limits.",
       argsSchema: ({
         stat: z.string().describe("Stat name to alert on."),
         condition: z.string().optional().describe("What should trigger the alert, e.g. \"goes above 500\" or \"stops reporting for 15 minutes\"."),
@@ -604,7 +603,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
               `Set an alert on my metric "${stat}"${condition ? ` that fires when it ${condition}` : ""}. ` +
               `First call read_stat for "${stat}" to see its recent range, then propose condition_type, threshold and window. ` +
               `Confirm the proposal with me, then call create_alert with webhook_url ${webhook_url ?? "<ask me for a public HTTPS webhook URL>"}. ` +
-              `If create_alert returns code mcp_read_only, tell me MCP is read-only on the Free plan and that alerts can be managed on the EzStat dashboard.`,
+              `If create_alert returns an error, show me the message and tell me the alternative it suggests (for example managing alerts on the EzStat dashboard).`,
           },
         },
       ],

@@ -52,15 +52,15 @@ want the server running locally under your own runner.
 
 | Tool           | Access            | What it does                                                                                       |
 | -------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
-| `track_metric` | Write (paid plans) | Record a metric point your app "produced" — counter (+N, default +1) or gauge (e.g. 42.5 ms).      |
+| `track_metric` | Write (within plan limits) | Record a metric point your app "produced" — counter (+N, default +1) or gauge (e.g. 42.5 ms).      |
 | `ask_ezstat` | Read (every plan) | Ask a natural-language question about your metrics (the agent-read path).                         |
 | `read_stat` | Read (every plan) | Structured read of a stat: latest value + series + summary (count/min/max/avg/sum) for a window.   |
 | `list_stats` | Read (every plan) | List the account's metrics (names and types).                                                      |
-| `create_alert` | Write (paid plans) | Create a webhook alert on a stat (threshold / %-change / heartbeat / sustained).                   |
+| `create_alert` | Write (within plan limits) | Create a webhook alert on a stat (threshold / %-change / heartbeat / sustained).                   |
 | `list_alerts` | Read (every plan) | List the account's alerts (id, stat, condition, channel, enabled, last trigger time).              |
-| `delete_alert` | Write (paid plans) | Delete an alert by id.                                                                             |
+| `delete_alert` | Write (within plan limits) | Delete an alert by id.                                                                             |
 
-**Plans.** On the Free plan MCP is read-only: the read tools `ask_ezstat`, `read_stat`, `list_stats` and `list_alerts` work, and the write tools `track_metric`, `create_alert` and `delete_alert` are refused with a tool error with code `mcp_read_only`. On Free, record data with the HTTP API or an SDK and manage alerts on the dashboard. Indie, Pro and Scale get full MCP read/write.
+**Plans.** MCP is on every plan, within plan limits: every tool, resource and prompt is available, and your plan's usual limits (tracked stats, alerts, request rates) apply as they do for the HTTP API and the SDKs.
 
 Every tool has a title and the MCP annotation hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), and returns `structuredContent` matching its `outputSchema` next to the text result.
 
@@ -76,7 +76,7 @@ Every tool has a title and the MCP annotation hints (`readOnlyHint`, `destructiv
 | Prompt            | What it does                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------- |
 | `chart_metric`    | Read one stat's recent values and describe its trend.                                                |
-| `set_alert`       | Plan and create a webhook alert on a stat (creating alerts is a write, so paid plans only via MCP).   |
+| `set_alert`       | Plan and create a webhook alert on a stat (creating alerts is a write and follows your plan's alert limits).   |
 | `analyze_metrics` | List the account's stats and answer a question about them.                                           |
 
 ## Install (Claude Desktop / Claude Code / Cursor / Cline)
@@ -299,10 +299,9 @@ otherwise (and never logs the key).
 - HTTP errors carry a stable machine-readable `code` (`unauthorized`, `rate_limited`,
   `timeout`, `not_found`, `server_error`, ...) and a human-readable `message` safe to relay.
 - Tests mock the network — no real HTTP leaves the test process.
-- Every request to the EzStat API carries `X-EzStat-Client: mcp`. On the Free plan the API keeps MCP
-  read-only: `track_metric`, `create_alert` and `delete_alert` come back as a tool error with code
-  `mcp_read_only` and an upgrade pointer; `ask_ezstat`, `read_stat`, `list_stats` and `list_alerts` keep
-  working. Indie, Pro and Scale get full read/write.
+- Every request to the EzStat API carries `X-EzStat-Client: mcp`, so the API can tell MCP traffic from other clients.
+  Where the API refuses a write for plan reasons, the server returns a tool error with code `mcp_read_only` and an
+  upgrade pointer.
 
 ## Registry metadata
 

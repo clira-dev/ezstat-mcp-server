@@ -87,18 +87,20 @@ describe("tool titles and annotations", () => {
   });
 });
 
-describe("Free read-only wording", () => {
-  it("write tool descriptions say they are refused on the Free plan; read tools say they work on every plan", async () => {
+describe("Plan wording (MCP is on every plan)", () => {
+  it("tool descriptions say MCP is available on every plan, within plan limits", async () => {
     const { tools } = await client.listTools();
     for (const t of tools) {
       if (WRITE_TOOLS.includes(t.name)) expect(t.description, t.name).toContain(FREE_WRITE_NOTE);
       if (READ_TOOLS.includes(t.name)) expect(t.description, t.name).toContain(FREE_READ_NOTE);
     }
-    expect(FREE_WRITE_NOTE).toMatch(/Free plan MCP is read-only/);
+    expect(FREE_WRITE_NOTE).toMatch(/every plan/);
+    expect(FREE_WRITE_NOTE).not.toMatch(/read-only|refused|Free/i);
   });
 
-  it("server instructions state the Free read-only split", () => {
-    expect(client.getInstructions()).toMatch(/Free plan MCP is read-only/);
+  it("server instructions say MCP is on every plan and make no Free read-only claim", () => {
+    expect(client.getInstructions()).toMatch(/MCP is on every plan, within plan limits/);
+    expect(client.getInstructions()).not.toMatch(/read-only/i);
   });
 });
 
@@ -221,11 +223,12 @@ describe("prompts", () => {
     expect(text).toContain("read_stat");
   });
 
-  it("set_alert explains the Free read-only refusal", async () => {
+  it("set_alert tells the agent to relay an error message", async () => {
     const p = await client.getPrompt({ name: "set_alert", arguments: { stat: "page_views" } });
     const text = (p.messages[0]?.content as { text: string }).text;
     expect(text).toContain("create_alert");
-    expect(text).toContain("mcp_read_only");
+    expect(text).toContain("show me the message");
+    expect(text).not.toMatch(/read-only/i);
   });
 
   it("analyze_metrics starts from list_stats", async () => {
