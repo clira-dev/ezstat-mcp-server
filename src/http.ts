@@ -15,6 +15,8 @@
  * boot-without-key behavior):
  *   - `initialize` and `tools/list` are served WITHOUT a key, so agents and
  *     registry inspectors can discover the tool surface with zero setup.
+ *   - A30: with EZSTAT_MCP_TOOL_FILTER=on, ?readonly / ?tools= (or X-EzStat-MCP-Readonly /
+ *     X-EzStat-MCP-Tools) narrow the tools this connection sees. Off by default.
  *   - every tool CALL requires the per-request key. A missing key produces a
  *     clean in-band MCP tool error (isError: true) telling the agent exactly
  *     which header to send — never a crash, never a hung connection.
@@ -30,7 +32,7 @@ import { pathToFileURL } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { EzStatConfigError, loadConfigForKey } from "./config.js";
 import { EzStatClient } from "./ezstat-client.js";
-import { buildServer, TOOL_NAMES, type ToolFilter } from "./server.js";
+import { buildServer, TOOL_NAMES, TOOL_READ_ONLY, toolAllowed, type ToolFilter } from "./server.js";
 
 const TRUE_WORDS = new Set(["1", "true", "yes", "on"]);
 const FALSE_WORDS = new Set(["", "0", "false", "no", "off"]);
@@ -39,25 +41,44 @@ const FALSE_WORDS = new Set(["", "0", "false", "no", "off"]);
 export function parseToolFilter(
   url: URL,
   headers: http.IncomingHttpHeaders,
+  env: NodeJS.ProcessEnv = process.env,
 ): { filter: ToolFilter | undefined } | { error: string } {
+  // Off switch (default OFF): without EZSTAT_MCP_TOOL_FILTER=on the params and headers are
+  // ignored and every connection gets today's full tool list.
+  if ((env.EZSTAT_MCP_TOOL_FILTER ?? "").trim().toLowerCase() !== "on") return { filter: undefined };
   const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
-  const ro = (url.searchParams.get("readonly") ?? one(headers["x-ezstat-mcp-readonly"]) ?? "").trim().toLowerCase();
-  const toolsRaw = url.searchParams.get("tools") ?? one(headers["x-ezstat-mcp-tools"]);
-  if (!TRUE_WORDS.has(ro) && !FALSE_WORDS.has(ro)) {
-    return { error: "readonly must be true or false." };
+
+  // readonly: a bare ?readonly (or ?readonly= / an empty header) means TRUE. Query and header
+  // combine strictly: readonly if either says so.
+  const roValues: string[] = [];
+  if (url.searchParams.has("readonly")) roValues.push((url.searchParams.get("readonly") ?? "").trim().toLowerCase());
+  const roHeader = one(headers["x-ezstat-mcp-readonly"]);
+  if (roHeader !== undefined) roValues.push(roHeader.trim().toLowerCase());
+  let readonly = false;
+  for (const v of roValues) {
+    if (v === "" || TRUE_WORDS.has(v)) readonly = true;
+    else if (!FALSE_WORDS.has(v)) return { error: "readonly must be true or false (a bare readonly means true)." };
   }
-  const readonly = TRUE_WORDS.has(ro);
-  let tools: string[] | undefined;
-  if (toolsRaw !== undefined && toolsRaw !== null) {
-    tools = toolsRaw.split(",").map((t) => t.trim()).filter(Boolean);
-    const known = new Set<string>(TOOL_NAMES);
-    const unknown = tools.filter((t) => !known.has(t));
-    if (unknown.length > 0 || tools.length === 0) {
+
+  // tools: query and header combine strictly: only tools named in both.
+  const lists: string[][] = [];
+  const known = new Set<string>(TOOL_NAMES);
+  for (const raw of [url.searchParams.has("tools") ? (url.searchParams.get("tools") ?? "") : undefined, one(headers["x-ezstat-mcp-tools"])]) {
+    if (raw === undefined) continue;
+    const list = raw.split(",").map((t) => t.trim()).filter(Boolean);
+    const unknown = list.filter((t) => !known.has(t));
+    if (unknown.length > 0 || list.length === 0) {
       return { error: "Unknown tool in tools=: " + (unknown.join(", ") || "(empty)") + ". Valid tools: " + TOOL_NAMES.join(", ") + "." };
     }
+    lists.push(list);
   }
+  const tools = lists.length === 0 ? undefined : lists.reduce((a, b) => a.filter((t) => b.includes(t)));
   if (!readonly && tools === undefined) return { filter: undefined };
-  return { filter: { readonly, tools } };
+  const filter: ToolFilter = { readonly, tools };
+  if (!TOOL_NAMES.some((name) => toolAllowed(name, TOOL_READ_ONLY[name] ? { readOnlyHint: true } : { readOnlyHint: false }, filter))) {
+    return { error: "This readonly/tools combination leaves no tools. Valid tools: " + TOOL_NAMES.join(", ") + "." };
+  }
+  return { filter };
 }
 
 export const DEFAULT_HTTP_PORT = 8432;

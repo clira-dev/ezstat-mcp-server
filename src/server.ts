@@ -257,6 +257,17 @@ export const TOOL_NAMES = [
   "delete_alert",
 ] as const;
 
+/** readOnlyHint per tool, as registered below (kept in sync by tests/a30-tool-filter.test.ts). */
+export const TOOL_READ_ONLY: Record<(typeof TOOL_NAMES)[number], boolean> = {
+  track_metric: false,
+  ask_ezstat: true,
+  read_stat: true,
+  list_stats: true,
+  create_alert: false,
+  list_alerts: true,
+  delete_alert: false,
+};
+
 export function toolAllowed(name: string, annotations: ToolAnnotations | undefined, filter: ToolFilter | undefined): boolean {
   if (!filter) return true;
   if (filter.readonly && annotations?.readOnlyHint !== true) return false;
