@@ -30,7 +30,35 @@ import { pathToFileURL } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { EzStatConfigError, loadConfigForKey } from "./config.js";
 import { EzStatClient } from "./ezstat-client.js";
-import { buildServer } from "./server.js";
+import { buildServer, TOOL_NAMES, type ToolFilter } from "./server.js";
+
+const TRUE_WORDS = new Set(["1", "true", "yes", "on"]);
+const FALSE_WORDS = new Set(["", "0", "false", "no", "off"]);
+
+/** A30: read the per-connection tool filter. Unknown tool names are refused, never ignored. */
+export function parseToolFilter(
+  url: URL,
+  headers: http.IncomingHttpHeaders,
+): { filter: ToolFilter | undefined } | { error: string } {
+  const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
+  const ro = (url.searchParams.get("readonly") ?? one(headers["x-ezstat-mcp-readonly"]) ?? "").trim().toLowerCase();
+  const toolsRaw = url.searchParams.get("tools") ?? one(headers["x-ezstat-mcp-tools"]);
+  if (!TRUE_WORDS.has(ro) && !FALSE_WORDS.has(ro)) {
+    return { error: "readonly must be true or false." };
+  }
+  const readonly = TRUE_WORDS.has(ro);
+  let tools: string[] | undefined;
+  if (toolsRaw !== undefined && toolsRaw !== null) {
+    tools = toolsRaw.split(",").map((t) => t.trim()).filter(Boolean);
+    const known = new Set<string>(TOOL_NAMES);
+    const unknown = tools.filter((t) => !known.has(t));
+    if (unknown.length > 0 || tools.length === 0) {
+      return { error: "Unknown tool in tools=: " + (unknown.join(", ") || "(empty)") + ". Valid tools: " + TOOL_NAMES.join(", ") + "." };
+    }
+  }
+  if (!readonly && tools === undefined) return { filter: undefined };
+  return { filter: { readonly, tools } };
+}
 
 export const DEFAULT_HTTP_PORT = 8432;
 export const DEFAULT_HTTP_HOST = "127.0.0.1";
@@ -130,7 +158,13 @@ async function handleRequest(
     }
   }
 
-  const server = buildServer({ client });
+  // A30: ?readonly=true and ?tools=a,b (or X-EzStat-MCP-Readonly / X-EzStat-MCP-Tools headers).
+  const filter = parseToolFilter(url, req.headers);
+  if ("error" in filter) {
+    jsonRpcError(res, 400, -32602, filter.error);
+    return;
+  }
+  const server = buildServer({ client, toolFilter: filter.filter });
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless — no Mcp-Session-Id issued or required
     enableJsonResponse: true, // single JSON response per POST (SSE upgrade still spec-compliant)
