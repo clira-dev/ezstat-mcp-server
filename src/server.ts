@@ -233,10 +233,39 @@ const deleteAlertOutput = {
 
 export interface BuildServerDeps {
   client: EzStatClient;
+  /**
+   * A30 (agent-first): narrow what this connection exposes. readonly drops every tool whose
+   * readOnlyHint is false; tools keeps only the named tools. Both are applied together. This is
+   * least-privilege for the agent's context; the API key's own scope (A9) is what the server
+   * enforces.
+   */
+  toolFilter?: ToolFilter;
+}
+
+export interface ToolFilter {
+  readonly?: boolean;
+  tools?: readonly string[];
+}
+
+export const TOOL_NAMES = [
+  "track_metric",
+  "ask_ezstat",
+  "read_stat",
+  "list_stats",
+  "create_alert",
+  "list_alerts",
+  "delete_alert",
+] as const;
+
+export function toolAllowed(name: string, annotations: ToolAnnotations | undefined, filter: ToolFilter | undefined): boolean {
+  if (!filter) return true;
+  if (filter.readonly && annotations?.readOnlyHint !== true) return false;
+  if (filter.tools && !filter.tools.includes(name)) return false;
+  return true;
 }
 
 export function buildServer(deps: BuildServerDeps): McpServer {
-  const { client } = deps;
+  const { client, toolFilter } = deps;
   const server = new McpServer(
     {
       name: "ezstat",
@@ -255,7 +284,13 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     },
   );
 
-  server.registerTool(
+  // A30: tools outside the connection's filter are never registered (absent from tools/list,
+  // and a direct tools/call gets the SDK's unknown-tool error).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const register = ((name: string, config: any, cb: any) =>
+    toolAllowed(name, config?.annotations, toolFilter) ? server.registerTool(name, config, cb) : undefined) as typeof server.registerTool;
+
+  register(
     "track_metric",
     {
       title: "Track metric",
@@ -296,7 +331,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     },
   );
 
-  server.registerTool(
+  register(
     "ask_ezstat",
     {
       title: "Ask EzStat",
@@ -334,7 +369,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     },
   );
 
-  server.registerTool(
+  register(
     "read_stat",
     {
       title: "Read stat",
@@ -355,7 +390,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     },
   );
 
-  server.registerTool(
+  register(
     "list_stats",
     {
       title: "List stats",
@@ -402,7 +437,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     },
   );
 
-  server.registerTool(
+  register(
     "create_alert",
     {
       title: "Create alert",
@@ -444,7 +479,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     },
   );
 
-  server.registerTool(
+  register(
     "list_alerts",
     {
       title: "List alerts",
@@ -469,7 +504,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     },
   );
 
-  server.registerTool(
+  register(
     "delete_alert",
     {
       title: "Delete alert",
