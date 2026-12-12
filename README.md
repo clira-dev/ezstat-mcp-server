@@ -10,7 +10,7 @@ code can also touch your observability.
 
 The server speaks **stdio** (the standard transport for local agent runners) and — as a
 hosted endpoint at **`https://mcp.ezstat.dev`** — **streamable HTTP**, exposing the same
-seven focused tools. Each tool description is written for an agent audience so the model
+seven focused tools, two resources and three prompts. Each tool description is written for an agent audience so the model
 knows when to call it.
 
 ## Hosted endpoint — zero install
@@ -50,15 +50,34 @@ want the server running locally under your own runner.
 
 ## Tools
 
-| Tool           | What it does                                                                                       |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| `track_metric` | Record a metric point your app "produced" — counter (+N, default +1) or gauge (e.g. 42.5 ms).      |
-| `ask_ezstat`   | Ask a natural-language question about your metrics (the agent-read path).                         |
-| `read_stat`    | Structured read of a stat: latest value + series + summary (count/min/max/avg/sum) for a window.   |
-| `list_stats`   | List the account's metrics (names and types).                                                      |
-| `create_alert` | Create a webhook alert on a stat (threshold / %-change / heartbeat / sustained).                   |
-| `list_alerts`  | List the account's alerts (id, stat, condition, channel, enabled, last trigger time).              |
-| `delete_alert` | Delete an alert by id.                                                                             |
+| Tool           | Access            | What it does                                                                                       |
+| -------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
+| `track_metric` | Write (paid plans) | Record a metric point your app "produced" — counter (+N, default +1) or gauge (e.g. 42.5 ms).      |
+| `ask_ezstat` | Read (every plan) | Ask a natural-language question about your metrics (the agent-read path).                         |
+| `read_stat` | Read (every plan) | Structured read of a stat: latest value + series + summary (count/min/max/avg/sum) for a window.   |
+| `list_stats` | Read (every plan) | List the account's metrics (names and types).                                                      |
+| `create_alert` | Write (paid plans) | Create a webhook alert on a stat (threshold / %-change / heartbeat / sustained).                   |
+| `list_alerts` | Read (every plan) | List the account's alerts (id, stat, condition, channel, enabled, last trigger time).              |
+| `delete_alert` | Write (paid plans) | Delete an alert by id.                                                                             |
+
+**Plans.** On the Free plan MCP is read-only: the read tools `ask_ezstat`, `read_stat`, `list_stats` and `list_alerts` work, and the write tools `track_metric`, `create_alert` and `delete_alert` are refused with a tool error with code `mcp_read_only`. On Free, record data with the HTTP API or an SDK and manage alerts on the dashboard. Indie, Pro and Scale get full MCP read/write.
+
+Every tool has a title and the MCP annotation hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), and returns `structuredContent` matching its `outputSchema` next to the text result.
+
+### Resources
+
+| URI                     | What it returns                                                                 | Access            |
+| ----------------------- | ------------------------------------------------------------------------------- | ----------------- |
+| `ezstat://stats`        | The account's stats (names, types, descriptions) as JSON.                       | Read (every plan) |
+| `ezstat://stats/{name}` | One stat's recent values, series and summary for the last 24 hours, as JSON.    | Read (every plan) |
+
+### Prompts
+
+| Prompt            | What it does                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `chart_metric`    | Read one stat's recent values and describe its trend.                                                |
+| `set_alert`       | Plan and create a webhook alert on a stat (creating alerts is a write, so paid plans only via MCP).   |
+| `analyze_metrics` | List the account's stats and answer a question about them.                                           |
 
 ## Install (Claude Desktop / Claude Code / Cursor / Cline)
 
@@ -235,15 +254,34 @@ EZSTAT_QUERY_PATH
 
 The tools map to real EzStat API routes (all auth by EzStat API key):
 
-| Tool           | Method | Path                       | Auth                                  |
-| -------------- | ------ | -------------------------- | ------------------------------------- |
-| `track_metric` | POST   | `/api/ez`                  | `ezkey` in JSON body                  |
-| `ask_ezstat`   | POST   | `/api/v1/query`            | `Authorization: Bearer <ezkey>`       |
-| `read_stat`    | GET    | `/api/v1/stats/:name`      | `Authorization: Bearer <ezkey>`       |
-| `list_stats`   | GET    | `/api/v1/stats`            | `Authorization: Bearer <ezkey>`       |
-| `create_alert` | POST   | `/api/v1/alerts`           | `Authorization: Bearer <ezkey>`       |
-| `list_alerts`  | GET    | `/api/v1/alerts`           | `Authorization: Bearer <ezkey>`       |
-| `delete_alert` | DELETE | `/api/v1/alerts/:id`       | `Authorization: Bearer <ezkey>`       |
+| Tool           | Access            | What it does                                                                                       |
+| -------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
+| `track_metric` | Write (paid plans) | POST   | `/api/ez`                  | `ezkey` in JSON body                  |
+| `ask_ezstat` | Read (every plan) | POST   | `/api/v1/query`            | `Authorization: Bearer <ezkey>`       |
+| `read_stat` | Read (every plan) | GET    | `/api/v1/stats/:name`      | `Authorization: Bearer <ezkey>`       |
+| `list_stats` | Read (every plan) | GET    | `/api/v1/stats`            | `Authorization: Bearer <ezkey>`       |
+| `create_alert` | Write (paid plans) | POST   | `/api/v1/alerts`           | `Authorization: Bearer <ezkey>`       |
+| `list_alerts` | Read (every plan) | GET    | `/api/v1/alerts`           | `Authorization: Bearer <ezkey>`       |
+| `delete_alert` | Write (paid plans) | DELETE | `/api/v1/alerts/:id`       | `Authorization: Bearer <ezkey>`       |
+
+**Plans.** On the Free plan MCP is read-only: the read tools `ask_ezstat`, `read_stat`, `list_stats` and `list_alerts` work, and the write tools `track_metric`, `create_alert` and `delete_alert` are refused with a tool error with code `mcp_read_only`. On Free, record data with the HTTP API or an SDK and manage alerts on the dashboard. Indie, Pro and Scale get full MCP read/write.
+
+Every tool has a title and the MCP annotation hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), and returns `structuredContent` matching its `outputSchema` next to the text result.
+
+### Resources
+
+| URI                     | What it returns                                                                 | Access            |
+| ----------------------- | ------------------------------------------------------------------------------- | ----------------- |
+| `ezstat://stats`        | The account's stats (names, types, descriptions) as JSON.                       | Read (every plan) |
+| `ezstat://stats/{name}` | One stat's recent values, series and summary for the last 24 hours, as JSON.    | Read (every plan) |
+
+### Prompts
+
+| Prompt            | What it does                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `chart_metric`    | Read one stat's recent values and describe its trend.                                                |
+| `set_alert`       | Plan and create a webhook alert on a stat (creating alerts is a write, so paid plans only via MCP).   |
+| `analyze_metrics` | List the account's stats and answer a question about them.                                           |
 
 - `track_metric` calls the StatHat-compatible EZ ingest (`{"ezkey","stat","count"?,"value"?,"t"?}`).
   Counter semantics: omit both `count` and `value` to record `count=1` (counter +1).
