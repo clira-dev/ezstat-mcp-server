@@ -88,7 +88,8 @@ describe("X-EzStat-Client: mcp on every outgoing call", () => {
     await callTool("list_alerts", {});
     const req = mock.lastRequest();
     expect(headerOf(req, "Authorization")).toBe("Bearer test-ezkey");
-    expect(headerOf(req, "Accept")).toBe("application/json");
+    // A13: the client also accepts RFC 9457 problem bodies.
+    expect(headerOf(req, "Accept")).toBe("application/json, application/problem+json");
   });
 });
 

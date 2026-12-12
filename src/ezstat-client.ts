@@ -19,6 +19,10 @@ export interface EzStatErrorShape {
   message: string;
   /** Underlying transport / parse detail, NOT included in the user-facing message. */
   cause?: string;
+  /** A13: the API's one-line fix hint (RFC 9457 problem extension), when it sent one. */
+  fix?: string;
+  /** A13: true when the API said the same request may succeed later. */
+  retryable?: boolean;
 }
 
 export class EzStatApiError extends Error {
@@ -255,14 +259,14 @@ export class EzStatClient {
   async deleteAlert(id: string): Promise<void> {
     const url = this.resolveUrl(`/api/v1/alerts/${encodeURIComponent(id)}`);
     await this.run<unknown>("DELETE", url, {
-      Accept: "application/json",
+      Accept: "application/json, application/problem+json",
       Authorization: `Bearer ${this.config.apiKey}`,
     }, undefined);
   }
 
   private async getJson<T>(path: string, opts: { bearer: boolean }): Promise<T> {
     const url = this.resolveUrl(path);
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers: Record<string, string> = { Accept: "application/json, application/problem+json" };
     if (opts.bearer) headers.Authorization = `Bearer ${this.config.apiKey}`;
     return this.run<T>("GET", url, headers, undefined);
   }
@@ -275,7 +279,7 @@ export class EzStatClient {
     const url = this.resolveUrl(path);
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      Accept: "application/json",
+      Accept: "application/json, application/problem+json",
     };
     if (opts.bearer) headers.Authorization = `Bearer ${this.config.apiKey}`;
     return this.run<T>("POST", url, headers, JSON.stringify(body), opts.allowStatuses);
@@ -329,14 +333,17 @@ export class EzStatClient {
 
     if (!res.ok && !(allowStatuses && allowStatuses.has(res.status))) {
       const serverMessage = parseServerErrorMessage(text);
+      const problem = parseServerProblem(text);
       // Free plan + write tool: the API answers 403 "MCP is read-only on the Free plan; ...".
       if (res.status === 403 && isMcpReadOnlyMessage(serverMessage)) {
         throw new EzStatApiError({ status: res.status, code: MCP_READ_ONLY_CODE, message: MCP_READ_ONLY_FRIENDLY });
       }
       throw new EzStatApiError({
         status: res.status,
-        code: statusToCode(res.status),
-        message: serverMessage ?? `EzStat API returned HTTP ${res.status} ${res.statusText || ""}`.trim(),
+        code: problem.code ?? statusToCode(res.status),
+        message: serverMessage ?? problem.detail ?? `EzStat API returned HTTP ${res.status} ${res.statusText || ""}`.trim(),
+        ...(problem.fix ? { fix: problem.fix } : {}),
+        ...(problem.retryable !== undefined ? { retryable: problem.retryable } : {}),
       });
     }
 
@@ -353,10 +360,13 @@ export class EzStatClient {
           if (isMcpReadOnlyMessage(obj.msg)) {
             throw new EzStatApiError({ status: res.status, code: MCP_READ_ONLY_CODE, message: MCP_READ_ONLY_FRIENDLY });
           }
+          const problem = parseServerProblem(text);
           throw new EzStatApiError({
             status: res.status,
-            code: res.status === 429 ? "rate_limited" : "api_error",
+            code: problem.code ?? (res.status === 429 ? "rate_limited" : "api_error"),
             message: obj.msg,
+            ...(problem.fix ? { fix: problem.fix } : {}),
+            ...(problem.retryable !== undefined ? { retryable: problem.retryable } : {}),
           });
         }
       }
@@ -513,6 +523,27 @@ function parseServerErrorMessage(text: string): string | null {
     return null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * A13: read the machine-readable members of an RFC 9457 problem body (or a legacy body the API
+ * enriched with them). Only a snake_case code and short strings are taken; nothing else is echoed.
+ */
+export function parseServerProblem(text: string): { code?: string; fix?: string; detail?: string; retryable?: boolean } {
+  if (!text || text.length > 8_192) return {};
+  try {
+    const j: unknown = JSON.parse(text);
+    if (!j || typeof j !== "object" || Array.isArray(j)) return {};
+    const o = j as Record<string, unknown>;
+    const out: { code?: string; fix?: string; detail?: string; retryable?: boolean } = {};
+    if (typeof o.code === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(o.code)) out.code = o.code;
+    if (typeof o.fix === "string" && o.fix.length <= 400) out.fix = scrubKeyLike(o.fix);
+    if (typeof o.detail === "string" && o.detail.length <= 400) out.detail = scrubKeyLike(o.detail);
+    if (typeof o.retryable === "boolean") out.retryable = o.retryable;
+    return out;
+  } catch {
+    return {};
   }
 }
 

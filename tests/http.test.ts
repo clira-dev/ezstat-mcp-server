@@ -3,7 +3,8 @@
  *
  * Documented auth policy under test ("optimistic introspection"):
  *   - initialize + tools/list work WITHOUT an API key (discovery is free).
- *   - tools/call WITHOUT a key -> clean in-band MCP tool error (isError: true).
+ *   - tools/call WITHOUT a key -> A13: HTTP 401 + WWW-Authenticate + JSON-RPC error with a problem
+ *     (EZSTAT_MCP_KEYLESS_INBAND=1 restores the old in-band tool error).
  *   - tools/call with an INVALID key -> clean MCP tool error (EzStat 401 relayed),
  *     never a crash or a non-JSON-RPC response.
  *
@@ -124,20 +125,52 @@ describe("MCP streamable HTTP transport", () => {
     ]);
   });
 
-  it("tool call WITHOUT a key returns a clean in-band MCP error (not a crash)", async () => {
+  it("A13: tool call WITHOUT a key returns a real HTTP 401 with WWW-Authenticate and a problem", async () => {
     const res = await post({
       jsonrpc: "2.0",
       id: 3,
       method: "tools/call",
       params: { name: "list_stats", arguments: {} },
     });
-    expect(res.status).toBe(200); // JSON-RPC delivered; the error is in-band
-    const rpc = (await res.json()) as RpcEnvelope;
-    expect(rpc.error).toBeUndefined();
-    const result = rpc.result as { isError?: boolean; content: Array<{ type: string; text: string }> };
-    expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain("Authorization: Bearer");
-    expect(result.content[0]?.text).toContain("ezstat.dev");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toBe('Bearer realm="ezstat"');
+    const rpc = (await res.json()) as RpcEnvelope & { error: { data?: Record<string, unknown> } };
+    expect(rpc.id).toBe(3);
+    expect(rpc.error.code).toBe(-32001);
+    expect(rpc.error.message).toContain("Authorization: Bearer");
+    expect(rpc.error.message).toContain("ezstat.dev");
+    expect(rpc.error.data).toMatchObject({ code: "missing_api_key", status: 401, retryable: false });
+  });
+
+  it("A13: a keyless batch that contains a tools/call is also challenged", async () => {
+    const res = await post([
+      { jsonrpc: "2.0", id: 4, method: "tools/list" },
+      { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "list_stats", arguments: {} } },
+    ]);
+    expect(res.status).toBe(401);
+  });
+
+  it("A13: a keyless non-JSON body is a JSON-RPC parse error, not a hang", async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: "{not json",
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as RpcEnvelope).error?.code).toBe(-32700);
+  });
+
+  it("A13: EZSTAT_MCP_KEYLESS_INBAND=1 restores the old in-band tool error", async () => {
+    process.env.EZSTAT_MCP_KEYLESS_INBAND = "1";
+    try {
+      const res = await post({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "list_stats", arguments: {} } });
+      expect(res.status).toBe(200);
+      const result = ((await res.json()) as RpcEnvelope).result as { isError?: boolean; content: Array<{ text: string }> };
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain("Authorization: Bearer");
+    } finally {
+      delete process.env.EZSTAT_MCP_KEYLESS_INBAND;
+    }
   });
 
   it("tool call with an INVALID key returns a clean MCP error relaying the 401", async () => {
