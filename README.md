@@ -56,7 +56,7 @@ want the server running locally under your own runner.
 | `ask_ezstat` | Read (every plan) | Ask a natural-language question about your metrics (the agent-read path).                         |
 | `read_stat` | Read (every plan) | Structured read of a stat: latest value + series + summary (count/min/max/avg/sum) for a window.   |
 | `list_stats` | Read (every plan) | List the account's metrics (names and types).                                                      |
-| `create_alert` | Write (within plan limits) | Create a webhook alert on a stat (threshold / %-change / heartbeat / sustained).                   |
+| `create_alert` | Write (within plan limits) | Create an email or webhook alert on a stat (threshold / %-change / heartbeat / sustained).         |
 | `list_alerts` | Read (every plan) | List the account's alerts (id, stat, condition, channel, enabled, last trigger time).              |
 | `delete_alert` | Write (within plan limits) | Delete an alert by id.                                                                             |
 
@@ -76,7 +76,7 @@ Every tool has a title and the MCP annotation hints (`readOnlyHint`, `destructiv
 | Prompt            | What it does                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------- |
 | `chart_metric`    | Read one stat's recent values and describe its trend.                                                |
-| `set_alert`       | Plan and create a webhook alert on a stat (creating alerts is a write and follows your plan's alert limits).   |
+| `set_alert`       | Plan and create an email or webhook alert on a stat (creating alerts is a write and follows your plan's alert limits). |
 | `analyze_metrics` | List the account's stats and answer a question about them.                                           |
 
 ## Install (Claude Desktop / Claude Code / Cursor / Cline)
@@ -185,8 +185,8 @@ metrics, with every number verified against the retrieved data before it reaches
 **Start free — 10 tracked stats, no card.** Then flat monthly plans: **$19 / $49 / $99**
 (Indie / Pro / Scale), billed monthly in USD, + tax where applicable — see
 [ezstat.dev/pricing](https://ezstat.dev/pricing). Your data is yours: export any time,
-cancel any time. **Alerts** come with the paid plans — up to 10 (Indie), 25 (Pro) or 150
-(Scale) — delivered by email, webhook or Slack. **Anomaly detection** and **metric correlations**
+cancel any time. **Alerts**: the Free plan includes 1 threshold alert delivered by email;
+paid plans include up to 10 (Indie), 25 (Pro) or 150 (Scale), delivered by email, webhook or Slack. **Anomaly detection** and **metric correlations**
 are live on Pro and up. Features that
 are not shipped yet (digests) are marked *coming soon* on the site rather than sold — what
 you see live is what works.
@@ -300,8 +300,8 @@ otherwise (and never logs the key).
   `timeout`, `not_found`, `server_error`, ...) and a human-readable `message` safe to relay.
 - Tests mock the network — no real HTTP leaves the test process.
 - Every request to the EzStat API carries `X-EzStat-Client: mcp`, so the API can tell MCP traffic from other clients.
-  Where the API refuses a write for plan reasons, the server returns a tool error with code `mcp_read_only` and an
-  upgrade pointer.
+  MCP tools read and write on every plan, Free included, within the plan's limits. If the API refuses a write,
+  the server returns the API's error as a tool error (a legacy refusal keeps the stable code `mcp_read_only`).
 
 ## Registry metadata
 

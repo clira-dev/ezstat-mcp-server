@@ -118,8 +118,10 @@ const createAlertSchema = {
     .describe("Staleness window for heartbeat/missing_data, lookback for pct_change (minutes)."),
   consecutive_required: z.number().int().min(1).max(20).optional()
     .describe("For `sustained`: number of consecutive evaluations the condition must hold before the alert fires. Omit (default 1) to fire on the first evaluation — equivalent to `above`."),
-  webhook_url: z.string().url().max(500)
-    .describe("Public HTTPS receiver for the alert payload (private/internal targets are refused). Email delivery is coming soon — webhook/Slack only for now."),
+  channel: z.enum(["email", "webhook"]).optional()
+    .describe('Delivery channel. "email" sends to the account\'s own verified address (the Free plan\'s 1 alert is an email alert; email alerts take no webhook_url). "webhook" POSTs to webhook_url (paid plans). Default: "webhook" when webhook_url is given, otherwise "email".'),
+  webhook_url: z.string().url().max(500).optional()
+    .describe('For channel "webhook": public HTTPS receiver for the alert payload (private/internal targets are refused). Omit it for an email alert.'),
   cooldown_minutes: z.number().int().positive().max(10080).optional()
     .describe("Minimum minutes between repeat fires (default 60)."),
 };
@@ -280,7 +282,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
   const server = new McpServer(
     {
       name: "ezstat",
-      version: "0.8.1",
+      version: "0.8.2",
     },
     {
       instructions:
@@ -289,7 +291,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
         "Use `list_stats` to see what exists in this account. " +
         "Use `read_stat` for a structured recent-value/series/summary read of one stat. " +
         "Use `ask_ezstat` for natural-language questions over the account's metrics. " +
-        "Use `create_alert`/`list_alerts`/`delete_alert` to get a webhook when a metric crosses a threshold, moves too fast, or goes quiet. " +
+        "Use `create_alert`/`list_alerts`/`delete_alert` to get an email or a webhook when a metric crosses a threshold, moves too fast, or goes quiet. " +
         "Plans: MCP is on every plan, within plan limits; the tools, resources and prompts are the same on each plan. " +
         "Resources: ezstat://stats (stat list) and ezstat://stats/{name} (recent values). Prompts: chart_metric, set_alert, analyze_metrics.",
     },
@@ -453,7 +455,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     {
       title: "Create alert",
       description:
-        "Create an alert on a stat: webhook fires when the condition is met (above/below threshold, % change, heartbeat/missing data, sustained). Deliveries retry with backoff and carry a stable idempotency_key so receivers can dedup. The stat is referenced by NAME; it must already exist. " +
+        "Create an alert on a stat: an email to the account's address (default when no webhook_url is given; the Free plan includes 1 email alert) or a webhook fires when the condition is met (above/below threshold, % change, heartbeat/missing data, sustained). Webhook deliveries retry with backoff and carry a stable idempotency_key so receivers can dedup. The stat is referenced by NAME; it must already exist. " +
         FREE_WRITE_NOTE,
       inputSchema: createAlertSchema as any,
       outputSchema: createAlertOutput as any,
@@ -461,6 +463,21 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     },
     async (args: any) => {
       try {
+        // Channel: explicit `channel` wins; otherwise a given webhook_url means webhook (0.8.1 callers
+        // keep working) and no webhook_url means email, so a Free account can create its 1 email alert.
+        const channel: "email" | "webhook" = args.channel ?? (args.webhook_url ? "webhook" : "email");
+        if (channel === "webhook" && !args.webhook_url) {
+          return errorResult(
+            new Error('channel "webhook" needs a webhook_url (a public https:// receiver). Omit channel and webhook_url to create an email alert instead.'),
+            "Invalid alert channel",
+          );
+        }
+        if (channel === "email" && args.webhook_url) {
+          return errorResult(
+            new Error('An email alert takes no webhook_url: it is delivered to the account\'s own verified address. Drop webhook_url, or set channel "webhook".'),
+            "Invalid alert channel",
+          );
+        }
         const stats = await client.listStats();
         const match = stats.find((st) => st.name === args.stat);
         if (!match) {
@@ -473,15 +490,15 @@ export function buildServer(deps: BuildServerDeps): McpServer {
           stat_name: args.stat,
           condition_type: args.condition_type,
           threshold: args.threshold,
-          channel: "webhook",
-          channel_config: { webhook_url: args.webhook_url },
+          channel,
+          ...(channel === "webhook" ? { channel_config: { webhook_url: args.webhook_url } } : {}),
         };
         if (args.window_minutes !== undefined) body.window_minutes = args.window_minutes;
         if (args.consecutive_required !== undefined) body.consecutive_required = args.consecutive_required;
         if (args.cooldown_minutes !== undefined) body.cooldown_minutes = args.cooldown_minutes;
         const alert = await client.createAlert(body);
         return okResult(
-          `Alert created (id ${alert.id}): "${args.stat}" ${args.condition_type} ${args.threshold} -> webhook. It is evaluated about every 2 minutes.`,
+          `Alert created (id ${alert.id}): "${args.stat}" ${args.condition_type} ${args.threshold} -> ${channel}. It is evaluated about every 2 minutes.`,
           { alert: normalizeAlert(alert), stat: args.stat, condition_type: args.condition_type, threshold: args.threshold },
         );
       } catch (err) {
@@ -632,7 +649,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
     {
       title: "Set an alert",
       description:
-        "Plan and create a webhook alert on a stat. Creating an alert is a write and follows your plan's alert limits.",
+        "Plan and create an email or webhook alert on a stat. Creating an alert is a write and follows your plan's alert limits.",
       argsSchema: ({
         stat: z.string().describe("Stat name to alert on."),
         condition: z.string().optional().describe("What should trigger the alert, e.g. \"goes above 500\" or \"stops reporting for 15 minutes\"."),
@@ -648,7 +665,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
             text:
               `Set an alert on my metric "${stat}"${condition ? ` that fires when it ${condition}` : ""}. ` +
               `First call read_stat for "${stat}" to see its recent range, then propose condition_type, threshold and window. ` +
-              `Confirm the proposal with me, then call create_alert with webhook_url ${webhook_url ?? "<ask me for a public HTTPS webhook URL>"}. ` +
+              `Confirm the proposal with me, then call create_alert ${webhook_url ? `with channel "webhook" and webhook_url ${webhook_url}` : "with channel 'email' (delivered to the account's own address; give a public HTTPS webhook URL instead if I want a webhook)"}. ` +
               `If create_alert returns an error, show me the message and tell me the alternative it suggests (for example managing alerts on the EzStat dashboard).`,
           },
         },

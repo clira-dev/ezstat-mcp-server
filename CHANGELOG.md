@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.2 - 2026-12-17
+
+- `create_alert` accepts `channel`: `"email"` or `"webhook"`. `webhook_url` is now optional.
+  Default: `webhook` when `webhook_url` is given (0.8.1 callers unchanged), otherwise `email`,
+  so a Free account can create its 1 email alert through MCP. An email alert is sent as
+  `{channel:"email"}` with no `channel_config` (POST /api/v1/alerts contract). `channel:"webhook"`
+  without `webhook_url`, and `channel:"email"` with a `webhook_url`, are refused before any API call.
+- Removed stale copy saying email delivery was coming soon / webhook only, and the legacy
+  refusal text saying MCP is read-only on Free: MCP tools read and write on every plan, Free included.
+- README: Free includes 1 email threshold alert; paid plans 10 (Indie), 25 (Pro), 150 (Scale).
+- `set_alert` prompt suggests an email alert unless a webhook URL is given.
+
 ## 0.8.1 - 2026-12-12
 
 - Every request to the EzStat API now carries the header `X-EzStat-Client: mcp`.

@@ -106,7 +106,8 @@ describe("Free-plan refusal becomes a friendly tool error", () => {
     const text = res.content[0]?.text ?? "";
     expect(text).toContain("code=mcp_read_only");
     expect(text).toContain("http=403");
-    expect(text).toContain("Free plan, where MCP is read-only");
+    expect(text).toContain("MCP tools read and write on every plan, Free included");
+    expect(text).not.toMatch(/MCP is read-only/i);
     expect(text).toContain("https://ezstat.dev/pricing");
     expect(text).not.toContain("test-ezkey");
   });

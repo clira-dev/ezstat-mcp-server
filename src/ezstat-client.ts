@@ -300,8 +300,8 @@ export class EzStatClient {
     allowStatuses?: Set<number>,
   ): Promise<T> {
     // Every outgoing call (getJson, postJson incl. track_metric/create_alert, deleteAlert) goes
-    // through here, so the client marker is stamped once. The API uses it to keep MCP read-only on
-    // the Free plan. Set last so no caller header can drop or change it.
+    // through here, so the client marker is stamped once. The API uses it to apply plan limits to
+    // MCP traffic the same way as for any other client. Set last so no caller header can drop or change it.
     const headers: Record<string, string> = { ...callerHeaders, [MCP_CLIENT_HEADER]: MCP_CLIENT_VALUE };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
@@ -335,7 +335,7 @@ export class EzStatClient {
     if (!res.ok && !(allowStatuses && allowStatuses.has(res.status))) {
       const serverMessage = parseServerErrorMessage(text);
       const problem = problemDetailsOn() ? parseServerProblem(text) : {};
-      // Free plan + write tool: the API answers 403 "MCP is read-only on the Free plan; ...".
+      // Legacy refusal (only when the API's EZSTAT_MCP_READONLY_FREE flag is on): 403 "MCP is read-only on the Free plan; ...".
       if (res.status === 403 && isMcpReadOnlyMessage(serverMessage)) {
         throw new EzStatApiError({ status: res.status, code: MCP_READ_ONLY_CODE, message: MCP_READ_ONLY_FRIENDLY });
       }
@@ -467,13 +467,12 @@ export interface ReadStatResult {
 /** Header the API reads to tell an MCP call from a dashboard or script call. */
 export const MCP_CLIENT_HEADER = "X-EzStat-Client";
 export const MCP_CLIENT_VALUE = "mcp";
-/** Error code surfaced to the agent when the API refuses a write because the plan is Free. */
+/** Stable error code kept for compatibility, surfaced when the API sends its legacy MCP refusal. */
 export const MCP_READ_ONLY_CODE = "mcp_read_only";
 export const MCP_READ_ONLY_FRIENDLY =
-  "This EzStat account is on the Free plan, where MCP is read-only: this tool changes data, so it was refused. " +
-  "Reading (ask_ezstat, read_stat, list_stats, list_alerts) still works. " +
-  "On Free, record data with the HTTP API or an SDK (https://ezstat.dev/docs) and manage your alert on the dashboard. " +
-  "Upgrade to Indie, Pro or Scale for full MCP read/write: https://ezstat.dev/pricing";
+  "The EzStat API refused this MCP write for this account. MCP tools read and write on every plan, Free included, " +
+  "within the plan's limits (tracked stats, datapoints and alerts). Check the message from the API, your plan limits " +
+  "at https://ezstat.dev/pricing, or manage the account on the EzStat dashboard.";
 
 /** The API's refusal text starts "MCP is read-only on the Free plan"; match it, not the whole sentence. */
 function isMcpReadOnlyMessage(message: string | null | undefined): boolean {
