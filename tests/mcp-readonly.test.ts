@@ -6,8 +6,8 @@ import { EzStatClient, MCP_CLIENT_HEADER, MCP_CLIENT_VALUE } from "../src/ezstat
 import { makeMockFetch } from "./mock-fetch.js";
 
 /**
- * 0.8.1: every outgoing call carries `X-EzStat-Client: mcp` (the API uses it to keep MCP
- * read-only on the Free plan), and the API's Free-plan refusal becomes a friendly tool error.
+ * 0.8.1: every outgoing call carries `X-EzStat-Client: mcp` (the API uses it to tell MCP
+ * traffic apart from other clients), and the API's Free-plan refusal becomes a friendly tool error.
  */
 
 const UUID = "11111111-1111-4111-8111-111111111111";

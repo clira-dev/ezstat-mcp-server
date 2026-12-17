@@ -471,7 +471,7 @@ export const MCP_CLIENT_VALUE = "mcp";
 export const MCP_READ_ONLY_CODE = "mcp_read_only";
 export const MCP_READ_ONLY_FRIENDLY =
   "The EzStat API refused this MCP write for this account. MCP tools read and write on every plan, Free included, " +
-  "within the plan's limits (tracked stats, datapoints and alerts). Check the message from the API, your plan limits " +
+  "within the plan's limits (tracked stats, datapoints and alerts). Check your plan limits " +
   "at https://ezstat.dev/pricing, or manage the account on the EzStat dashboard.";
 
 /** The API's refusal text starts "MCP is read-only on the Free plan"; match it, not the whole sentence. */

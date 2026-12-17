@@ -6,7 +6,7 @@
  *   - ask_ezstat    : natural-language question about the account's metrics (read).
  *   - read_stat     : structured read of one stat (read).
  *   - list_stats    : list the account's stats (read).
- *   - create_alert  : create a webhook alert (WRITE).
+ *   - create_alert  : create an email or webhook alert (WRITE).
  *   - list_alerts   : list the account's alerts (read).
  *   - delete_alert  : delete an alert (WRITE, destructive).
  *
@@ -665,7 +665,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
             text:
               `Set an alert on my metric "${stat}"${condition ? ` that fires when it ${condition}` : ""}. ` +
               `First call read_stat for "${stat}" to see its recent range, then propose condition_type, threshold and window. ` +
-              `Confirm the proposal with me, then call create_alert ${webhook_url ? `with channel "webhook" and webhook_url ${webhook_url}` : "with channel 'email' (delivered to the account's own address; give a public HTTPS webhook URL instead if I want a webhook)"}. ` +
+              `Confirm the proposal with me, then call create_alert ${webhook_url ? `with channel "webhook" and webhook_url ${webhook_url}` : "with channel \"email\" (delivered to the account's own address; give a public HTTPS webhook URL instead if I want a webhook)"}. ` +
               `If create_alert returns an error, show me the message and tell me the alternative it suggests (for example managing alerts on the EzStat dashboard).`,
           },
         },

@@ -146,7 +146,7 @@ describe("create_alert channel", () => {
       webhook_url: "https://hooks.example.com/x",
     }).catch((e: unknown) => ({ isError: true, content: [{ type: "text", text: String(e) }] }));
     expect(res.isError).toBe(true);
-    expect(alertPosts()).toHaveLength(0);
+    expect(mock.record()).toHaveLength(0);
   });
 
   it("tool schema lists channel email|webhook and webhook_url is no longer required", async () => {
